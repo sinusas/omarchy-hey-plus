@@ -1,5 +1,5 @@
 // Adapted from Omarchy's Dropdown.qml under the MIT terms in
-// THIRD_PARTY_NOTICES.md.
+// THIRD_PARTY_NOTICES.md at the repository root.
 import QtQuick
 import QtQuick.Controls
 import Quickshell

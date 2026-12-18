@@ -11,8 +11,8 @@
     "bar-widget"
   ],
   "entryPoints": {
-    "service": "Service.qml",
-    "barWidget": "Panel.qml"
+    "service": "src/Service.qml",
+    "barWidget": "src/Panel.qml"
   },
   "barWidget": {
     "displayName": "HEY Plus",

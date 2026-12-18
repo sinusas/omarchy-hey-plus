@@ -1,7 +1,7 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 
-const Model = require("../Model.js")
+const Model = require("../src/Model.js")
 
 function response(data) {
   return JSON.stringify({ ok: true, data })

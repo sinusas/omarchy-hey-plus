@@ -2,7 +2,7 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 
-const ThreadView = require("../ThreadView.js")
+const ThreadView = require("../src/ThreadView.js")
 
 const colors = { link: "#c0573e", dim: "#999999" }
 const envelope = (data, extra = {}) => JSON.stringify(Object.assign({ ok: true, data }, extra))

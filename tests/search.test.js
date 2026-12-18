@@ -2,7 +2,7 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 
-const Search = require("../Search.js")
+const Search = require("../src/Search.js")
 
 test("parseQuery splits from:, to: and has: off the free text", () => {
   assert.deepEqual(Search.parseQuery('from:me to:"Priya Patel" has:pdf ferry  times'),

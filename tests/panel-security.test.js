@@ -3,8 +3,8 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
 
-const panel = fs.readFileSync(path.join(__dirname, "..", "Panel.qml"), "utf8")
-const dropdown = fs.readFileSync(path.join(__dirname, "..", "PlainTextDropdown.qml"), "utf8")
+const panel = fs.readFileSync(path.join(__dirname, "..", "src", "Panel.qml"), "utf8")
+const dropdown = fs.readFileSync(path.join(__dirname, "..", "src", "PlainTextDropdown.qml"), "utf8")
 
 function assertPlainText(source, binding) {
   const start = source.indexOf(binding)

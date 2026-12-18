@@ -5,7 +5,7 @@ const { tmpdir } = require("node:os")
 const path = require("node:path")
 const { once } = require("node:events")
 const { spawn, spawnSync } = require("node:child_process")
-const Model = require("../Model.js")
+const Model = require("../src/Model.js")
 
 function setupFixture(run) {
   const runtimeDir = mkdtempSync(path.join(tmpdir(), "hey-setup-test-"))

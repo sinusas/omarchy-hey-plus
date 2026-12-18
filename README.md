@@ -283,7 +283,7 @@ It started as a fork of [basecamp/omarchy-hey-plugin](https://github.com/basecam
 by 37signals. The setup flow, live updates, notifications, demo mode and much of the panel are
 theirs. Thank you!
 
-`PlainTextDropdown.qml` is adapted from Omarchy's dropdown. See
+`src/PlainTextDropdown.qml` is adapted from Omarchy's dropdown. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License

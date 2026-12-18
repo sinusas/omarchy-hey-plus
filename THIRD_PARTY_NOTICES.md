@@ -2,7 +2,7 @@
 
 ## Omarchy Dropdown
 
-`PlainTextDropdown.qml` is adapted from Omarchy's `Dropdown.qml`.
+`src/PlainTextDropdown.qml` is adapted from Omarchy's `Dropdown.qml`.
 
 Copyright (c) David Heinemeier Hansson
 

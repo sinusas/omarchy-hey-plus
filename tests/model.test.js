@@ -5,7 +5,7 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 
-const Model = require("../Model.js")
+const Model = require("../src/Model.js")
 
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms))

@@ -2,8 +2,8 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 
-const RowMenu = require("../RowMenu.js")
-const LiveFacts = require("../LiveFacts.js")
+const RowMenu = require("../src/RowMenu.js")
+const LiveFacts = require("../src/LiveFacts.js")
 
 const item = (extra = {}) => Object.assign({
   id: "7", topicId: "70", accountId: "", title: "Ferry", unread: true,
@@ -265,7 +265,7 @@ test("the live line says what is in each box", () => {
 })
 
 test("rows carry their thread, collections and workflows, whatever shape HEY uses", () => {
-  const Model = require("../Model.js")
+  const Model = require("../src/Model.js")
   const parsed = Model.parseNotifications(JSON.stringify({ ok: true, data: { postings: [{
     id: 5, topic_id: 77, name: "Ferry", app_url: "https://app.hey.com/topics/77",
     collections: [{ id: 501, name: "Camper Trips" }, null, { name: "no id" }],

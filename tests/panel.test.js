@@ -3,7 +3,7 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
 
-const panel = fs.readFileSync(path.join(__dirname, "..", "Panel.qml"), "utf8")
+const panel = fs.readFileSync(path.join(__dirname, "..", "src", "Panel.qml"), "utf8")
 
 test("account selection is shared through the service", () => {
   assert.match(panel, /readonly property string accountFilter:\s*service\.accountFilter/)

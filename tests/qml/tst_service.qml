@@ -2,8 +2,8 @@ import QtQuick
 import QtTest
 import Quickshell
 import Quickshell.Io
-import "../.."
-import "../../Model.js" as Model
+import "../../src"
+import "../../src/Model.js" as Model
 
 TestCase {
   name: "ServiceSetup"

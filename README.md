@@ -37,6 +37,11 @@ of that and adds:
 | ![The Screener tab](docs/screenshots/screener.png) | ![Search with from:me](docs/screenshots/search.png) |
 | **Screen** new senders in or out | **Search** everything, `from:me` included |
 
+It takes its colors from your Omarchy theme, light or dark. The screenshots above use Tokyo Night;
+here it is in Catppuccin Latte:
+
+<img src="docs/screenshots/light.png" width="420" alt="HEY Plus in the Catppuccin Latte theme">
+
 All screenshots use demo mode's made-up accounts and email (see [Demo mode](#demo-mode)).
 
 ## Requirements

@@ -1,0 +1,407 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "Model.js" as Model
+import "RowMenu.js" as RowMenu
+import "ThreadView.js" as ThreadView
+
+// Runs what the row menu and the row keys ask for (RowMenu.js says what each runs),
+// one HEY command at a time. Keeps the last change's undo for undoWindowMs, holds a reply
+// or forward for sendDelayMs so it can be taken back, and loads each account's collections
+// and workflows for the menu and its contacts for a forward. Lives in Service.qml as
+// `service.actions`, so it outlasts a closed panel.
+Item {
+  id: root
+
+  property var service: null
+  property int undoWindowMs: 10000
+  property int sendDelayMs: 10000
+
+  // { accountId: { collections, workflows, loaded } }
+  property var lookups: ({})
+  property var contacts: ({})
+  // The last threads read in the panel, { topicId: { messages, ok, error } }: a second look
+  // shows at once while HEY is asked again.
+  property var threads: ({})
+  property var _threadOrder: []
+  // { label, plan, item, accountId } for the last change that can be undone.
+  property var undo: null
+  readonly property bool canUndo: undo !== null || pendingSend !== null
+  // { kind: "reply" | "forward", item, text, to }
+  property var pendingSend: null
+  property int sendCountdown: 0
+  readonly property bool busy: _running || _queue.length > 0
+
+  // A reply or forward taken back: the panel puts its text back in the box.
+  signal sendCancelled(var send)
+
+  property var _queue: []
+  property bool _running: false
+
+  // --- Running commands -----------------------------------------------------------
+
+  Component {
+    id: callComponent
+    Process {
+      running: false
+      stdout: StdioCollector { waitForEnd: true }
+      stderr: StdioCollector { waitForEnd: true }
+    }
+  }
+
+  function flagsFor(accountId) {
+    var flags = ["--json"]
+    var account = String(accountId || "")
+    if (service && service.accountCount > 0 && account !== "") flags.push("--account=" + account)
+    return flags
+  }
+
+  // One command, its output to the callback; the process goes away after.
+  function call(command, accountId, callback) {
+    var proc = callComponent.createObject(root)
+    // Assigned, not passed to createObject: an array given there loses its array type.
+    proc.command = Model.boundedCaptureCommand(RowMenu.withFlags(command, flagsFor(accountId)),
+      Model.cliResponseByteLimit, Model.cliErrorByteLimit)
+    proc.exited.connect(function(exitCode) {
+      var stdout = String(proc.stdout && proc.stdout.text || "")
+      var stderr = String(proc.stderr && proc.stderr.text || "")
+      Qt.callLater(function() { proc.destroy() })
+      callback(exitCode, stdout, stderr)
+    })
+    proc.running = true
+  }
+
+  // Jobs run one after another; each calls next() when it is done.
+  function enqueue(job) {
+    var queue = _queue.slice()
+    queue.push(job)
+    _queue = queue
+    runNext()
+  }
+
+  function runNext() {
+    if (_running || _queue.length === 0) return
+    var queue = _queue.slice()
+    var job = queue.shift()
+    _queue = queue
+    _running = true
+    job(function() {
+      _running = false
+      runNext()
+    })
+  }
+
+  function runSequence(commands, accountId, done, index, lastStdout) {
+    var at = index || 0
+    if (at >= commands.length) {
+      done(true, lastStdout || "", "")
+      return
+    }
+    call(commands[at], accountId, function(exitCode, stdout, stderr) {
+      if (exitCode !== 0) done(false, stdout, stderr, exitCode)
+      else runSequence(commands, accountId, done, at + 1, stdout)
+    })
+  }
+
+  function errorText(stdout, stderr, fallback) {
+    return service.conciseError(Model.parseFailure(stdout, stderr).error || stderr || stdout, fallback)
+  }
+
+  // --- The menu's choices ---------------------------------------------------------
+
+  // What the panel calls with a menu choice or a row key. extra carries typed text or a
+  // picked date. Returns false when there is nothing to do.
+  function run(action, item, tab, extra) {
+    if (!action || !item || !service) return false
+    var more = extra || {}
+    switch (action.kind) {
+    case "reply":
+      return queueSend({ kind: "reply", item: item, text: String(more.text || "") })
+    case "forward":
+      return queueSend({ kind: "forward", item: item, text: String(more.text || ""), to: String(more.to || "") })
+    case "share":
+      return share(item)
+    case "newCollection":
+      return newCollection(item, String(more.text || ""))
+    case "bubbleDate":
+      return runPlan(RowMenu.actionPlan({ kind: "bubble", when: String(more.day || "") }, item, tab), item)
+    }
+    return runPlan(RowMenu.actionPlan(action, item, tab, more), item)
+  }
+
+  function runPlan(plan, item, isUndo) {
+    if (!plan) return false
+    if (!isUndo) {
+      if (plan.drop) service.dropRow(item.id)
+      if (plan.unread !== undefined) service.setRowUnread(item.id, plan.unread)
+    }
+    var accountId = String(item.accountId || "")
+    enqueue(function(next) {
+      service.holdActionStatus(plan.running || "Working…")
+      runSequence(plan.commands, accountId, function(ok, stdout, stderr) {
+        if (ok) {
+          service.flashActionStatus(plan.done || "Done")
+          if (plan.screener) service.readScreener()
+          if (!isUndo && plan.undo) setUndo({ plan: plan.undo, item: item })
+          else if (!isUndo) clearUndo()
+          service.settleAfterAction(false)
+        } else {
+          service.failAction(errorText(stdout, stderr, "HEY could not do that"))
+          if (!isUndo) clearUndo()
+        }
+        next()
+      })
+    })
+    return true
+  }
+
+  function setUndo(entry) {
+    undo = entry
+    undoTimer.restart()
+  }
+
+  function clearUndo() {
+    undo = null
+    undoTimer.stop()
+  }
+
+  Timer {
+    id: undoTimer
+    interval: root.undoWindowMs
+    repeat: false
+    onTriggered: root.undo = null
+  }
+
+  // Z, Ctrl+Z or the panel's UNDO: a send still waiting is taken back first.
+  function undoLast() {
+    if (pendingSend !== null) {
+      cancelSend()
+      return true
+    }
+    if (undo === null) return false
+    var entry = undo
+    clearUndo()
+    var plan = { running: "Undoing…", done: entry.plan.done || "Undone", commands: entry.plan.commands }
+    if (entry.plan.special === "unshare") plan.running = "Turning the link off…"
+    return runPlan(plan, entry.item, true)
+  }
+
+  // --- Reply and forward, held back for sendDelayMs --------------------------------
+
+  function queueSend(send) {
+    var item = send.item
+    if (String(item.topicId || "") === "") return false
+    if (send.kind === "reply" && send.text.trim() === "") return false
+    if (send.kind === "forward" && !RowMenu.plausibleAddress(send.to)) return false
+    if (pendingSend !== null) flushSend()
+    clearUndo()
+    pendingSend = send
+    sendCountdown = Math.max(1, Math.round(sendDelayMs / 1000))
+    showSendCountdown()
+    sendTimer.restart()
+    return true
+  }
+
+  function showSendCountdown() {
+    if (pendingSend === null) return
+    service.holdActionStatus((pendingSend.kind === "reply" ? "Sending reply in " : "Forwarding in ") + sendCountdown + " s")
+  }
+
+  Timer {
+    id: sendTimer
+    interval: 1000
+    repeat: true
+    onTriggered: {
+      root.sendCountdown -= 1
+      if (root.sendCountdown <= 0) root.flushSend()
+      else root.showSendCountdown()
+    }
+  }
+
+  function cancelSend() {
+    if (pendingSend === null) return
+    var send = pendingSend
+    sendTimer.stop()
+    pendingSend = null
+    service.flashActionStatus(send.kind === "reply" ? "Reply not sent" : "Not forwarded")
+    sendCancelled(send)
+  }
+
+  function flushSend() {
+    if (pendingSend === null) return
+    var send = pendingSend
+    sendTimer.stop()
+    pendingSend = null
+    var command = send.kind === "reply"
+      ? RowMenu.replyCommand(send.item.topicId, send.text)
+      : RowMenu.forwardCommand(send.item.topicId, send.to, send.text)
+    enqueue(function(next) {
+      service.holdActionStatus(send.kind === "reply" ? "Sending reply…" : "Forwarding…")
+      call(command, send.item.accountId, function(exitCode, stdout, stderr) {
+        if (exitCode === 0) {
+          service.flashActionStatus(send.kind === "reply" ? "Reply sent" : "Forwarded to " + send.to)
+          service.settleAfterAction(false)
+        } else if (exitCode === 7) {
+          // not_delivered: HEY kept it as a draft (usually a sending limit).
+          service.failAction("HEY kept it as a draft: " + errorText(stdout, stderr, "not delivered"))
+        } else {
+          service.failAction(errorText(stdout, stderr, send.kind === "reply" ? "Could not send the reply" : "Could not forward it"))
+          // Back in the box, so nothing typed is lost.
+          sendCancelled(send)
+        }
+        next()
+      })
+    })
+  }
+
+  // Who a reply would go to, for the reply box: HEY's own dry run, nothing sent.
+  function previewReply(item, callback) {
+    if (!item || String(item.topicId || "") === "") return
+    call(RowMenu.replyPreviewCommand(item.topicId), item.accountId, function(exitCode, stdout) {
+      callback(exitCode === 0 ? RowMenu.replyEnvelope(stdout) : null)
+    })
+  }
+
+  // --- Share link and new collection: they need HEY's answer ------------------------
+
+  function share(item) {
+    if (String(item.topicId || "") === "") return false
+    enqueue(function(next) {
+      service.holdActionStatus("Getting the share link…")
+      call(RowMenu.shareCommand(item.topicId), item.accountId, function(exitCode, stdout, stderr) {
+        var url = exitCode === 0 ? RowMenu.shareUrl(stdout) : ""
+        if (url !== "") {
+          Quickshell.execDetached(["wl-copy", "--", url])
+          service.flashActionStatus("Share link copied: anyone with it can read the thread")
+          setUndo({ plan: { done: "Link turned off", commands: [RowMenu.unshareCommand(item.topicId)], special: "unshare" }, item: item })
+        } else {
+          service.failAction(exitCode === 0 ? "HEY gave no link" : errorText(stdout, stderr, "Could not share the thread"))
+        }
+        next()
+      })
+    })
+    return true
+  }
+
+  function newCollection(item, name) {
+    var clean = name.replace(/\s+/g, " ").trim()
+    if (clean === "" || String(item.topicId || "") === "") return false
+    var accountId = String(item.accountId || "")
+    enqueue(function(next) {
+      service.holdActionStatus("Making " + clean + "…")
+      call(RowMenu.collectionCreateCommand(clean), accountId, function(exitCode, stdout, stderr) {
+        var id = exitCode === 0 ? RowMenu.createdId(stdout) : ""
+        if (id === "") {
+          service.failAction(errorText(stdout, stderr, "Could not make the collection"))
+          next()
+          return
+        }
+        var plan = RowMenu.actionPlan({ kind: "collectionAdd", collectionId: id, collectionName: clean }, item, "")
+        runSequence(plan.commands, accountId, function(ok, out, err) {
+          if (ok) {
+            service.flashActionStatus("In " + clean + " (new)")
+            setUndo({ plan: plan.undo, item: item })
+            service.settleAfterAction(false)
+          } else {
+            service.failAction(errorText(out, err, "Made " + clean + ", but could not add the email"))
+          }
+          loadLookups(accountId, true)
+          next()
+        })
+      })
+    })
+    return true
+  }
+
+  // --- Collections, workflows, contacts --------------------------------------------
+
+  function lookupsFor(accountId) {
+    return lookups[String(accountId || "")] || { collections: [], workflows: [], loaded: false }
+  }
+
+  function setLookup(accountId, key, value) {
+    var all = {}
+    for (var k in lookups) all[k] = lookups[k]
+    var entry = {}
+    var old = all[accountId] || { collections: [], workflows: [], loaded: false }
+    for (var e in old) entry[e] = old[e]
+    entry[key] = value
+    all[accountId] = entry
+    lookups = all
+  }
+
+  // Once per account (again after a new collection): the menu opens before they arrive and
+  // fills in when they do.
+  function loadLookups(accountId, force) {
+    var account = String(accountId || "")
+    var current = lookupsFor(account)
+    if (current.loaded && force !== true) return
+    setLookup(account, "loaded", true)
+    call(["hey", "collection", "list"], account, function(exitCode, stdout) {
+      if (exitCode === 0) setLookup(account, "collections", RowMenu.parseCollections(stdout))
+    })
+    call(["hey", "workflow", "list"], account, function(exitCode, stdout) {
+      if (exitCode !== 0) return
+      var list = RowMenu.parseWorkflowList(stdout)
+      var flows = []
+      var left = list.length
+      if (left === 0) setLookup(account, "workflows", [])
+      list.forEach(function(entry, index) {
+        call(["hey", "workflow", "view", entry.id], account, function(code, out) {
+          flows[index] = code === 0 ? RowMenu.parseWorkflow(out) : null
+          left -= 1
+          if (left === 0) setLookup(account, "workflows", flows.filter(function(flow) { return flow !== null }))
+        })
+      })
+    })
+  }
+
+  function loadContacts(accountId) {
+    var account = String(accountId || "")
+    if (contacts[account] !== undefined) return
+    var all = {}
+    for (var k in contacts) all[k] = contacts[k]
+    all[account] = []
+    contacts = all
+    call(["hey", "contact", "list", "--all"], account, function(exitCode, stdout) {
+      if (exitCode !== 0) return
+      var next = {}
+      for (var c in contacts) next[c] = contacts[c]
+      next[account] = RowMenu.parseContacts(stdout)
+      contacts = next
+    })
+  }
+
+  function contactsFor(accountId) { return contacts[String(accountId || "")] || [] }
+
+  // --- Reading a thread in the panel (ThreadReader.qml) ---------------------------
+
+  function cachedThread(item) {
+    var topic = item ? String(item.topicId || "") : ""
+    return topic !== "" && threads[topic] !== undefined ? threads[topic] : null
+  }
+
+  // callback({ ok, error, messages }); called again when a fresh read differs.
+  function readThread(item, callback) {
+    var topic = item ? String(item.topicId || "") : ""
+    if (topic === "") {
+      callback({ ok: false, error: "HEY gave no thread for this email", messages: [] })
+      return false
+    }
+    call(["hey", "thread", "read", topic], item.accountId, function(exitCode, stdout, stderr) {
+      var result = exitCode === 0 ? ThreadView.parseThread(stdout)
+        : { ok: false, error: errorText(stdout, stderr, "Could not read the thread"), messages: [] }
+      if (result.ok) {
+        var all = {}
+        var order = _threadOrder.filter(function(id) { return id !== topic })
+        order.push(topic)
+        while (order.length > 20) order.shift()
+        for (var i = 0; i < order.length; i++) all[order[i]] = order[i] === topic ? result : threads[order[i]]
+        threads = all
+        _threadOrder = order
+      }
+      callback(result)
+    })
+    return true
+  }
+}

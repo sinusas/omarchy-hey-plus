@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.sinusas.hey-plus",
+  "name": "HEY Plus",
+  "version": "1.0.0",
+  "author": "Kevin Sinusas",
+  "license": "MIT",
+  "description": "Unofficial HEY email panel: read, reply and file email, Set Aside, Reply Later, Bubble Up, The Feed, Paper Trail, the Screener and search, all from the bar. Based on 37signals' HEY plugin.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "HEY Plus",
+    "description": "Your HEY email in the bar: read and reply in the panel, the kept boxes, the Screener and search. Unofficial; needs the HEY CLI.",
+    "category": "Communication",
+    "aliases": [
+      "hey",
+      "hey plus",
+      "email",
+      "mail"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "notify": false,
+      "openAction": "tui"
+    },
+    "schema": [
+      {
+        "key": "notify",
+        "type": "boolean",
+        "label": "Notifications",
+        "defaultValue": false
+      },
+      {
+        "key": "openAction",
+        "type": "enum",
+        "label": "Open emails in",
+        "options": ["app", "tui", "browser"],
+        "defaultValue": "tui"
+      },
+      {
+        "key": "openButtonAction",
+        "type": "enum",
+        "label": "The reader's open button opens in",
+        "options": ["app", "tui", "browser"],
+        "defaultValue": "app"
+      },
+      {
+        "key": "barIcon",
+        "type": "enum",
+        "label": "Bar icon",
+        "options": ["hey", "email", "email-outline", "inbox", "mailbox", "at", "wave"],
+        "defaultValue": "hey"
+      },
+      {
+        "key": "openOn",
+        "type": "enum",
+        "label": "Open the panel on",
+        "options": ["last", "new"],
+        "defaultValue": "last"
+      },
+      {
+        "key": "factsLine",
+        "type": "enum",
+        "label": "Line under HEY",
+        "options": ["rotate", "first", "off"],
+        "defaultValue": "rotate"
+      },
+      {
+        "key": "searchDelayMs",
+        "type": "integer",
+        "label": "Search after a pause of (ms)",
+        "min": 300,
+        "max": 1500,
+        "step": 300,
+        "defaultValue": 600,
+        "description": "300, 600, 1000 or 1500."
+      },
+      {
+        "key": "searchKeepMinutes",
+        "type": "integer",
+        "label": "Keep a search for (minutes)",
+        "min": -1,
+        "max": 30,
+        "defaultValue": 5,
+        "description": "0 starts empty each time, -1 keeps it always; 5 or 30 minutes otherwise."
+      },
+      {
+        "key": "meAlso",
+        "type": "string",
+        "label": "Also count as me",
+        "defaultValue": "",
+        "description": "Extra addresses for from:me and to:me in search, separated by commas."
+      }
+    ]
+  }
+}

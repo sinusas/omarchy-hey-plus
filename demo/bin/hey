@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+
+import json
+import os
+import signal
+import sys
+import tempfile
+import time
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+
+def fail(message, exit_code=2):
+    print(json.dumps({"ok": False, "error": message}), file=sys.stderr)
+    raise SystemExit(exit_code)
+
+
+def option(args, name, fallback=None):
+    try:
+        return args[args.index(name) + 1]
+    except (ValueError, IndexError):
+        if fallback is not None:
+            return fallback
+        fail(f"Missing required option: {name}")
+
+
+def load_fixture():
+    default = Path(__file__).resolve().parent.parent / "fixtures" / "screenshot.json"
+    path = Path(os.environ.get("HEY_DEMO_FIXTURE", default))
+    try:
+        return json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"Could not load demo fixture {path}: {error}")
+
+
+def state_path():
+    default_dir = Path(tempfile.gettempdir()) / f"omarchy-hey-demo-{os.getuid()}"
+    directory = Path(os.environ.get("HEY_DEMO_STATE_DIR", default_dir))
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / "state.json"
+
+
+def load_state():
+    path = state_path()
+    if not path.exists():
+        return {"seen_ids": []}
+    try:
+        return json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"Could not load demo state: {error}")
+
+
+def save_state(state):
+    path = state_path()
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state))
+    temporary.replace(path)
+
+
+def rendered_posting(source, seen, now):
+    posting = deepcopy(source)
+    minutes_ago = int(posting.pop("minutes_ago"))
+    posting.pop("state", None)
+    timestamp = now - timedelta(minutes=minutes_ago)
+    formatted = timestamp.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    posting["created_at"] = formatted
+    posting["updated_at"] = formatted
+    posting["active_at"] = formatted
+    posting["seen"] = seen
+    posting["app_url"] = ""
+    return posting
+
+
+def auth_status():
+    print(json.dumps({
+        "ok": True,
+        "data": {"authenticated": True, "expired": False},
+        "summary": "Authenticated",
+    }))
+
+
+def list_accounts(fixture):
+    print(json.dumps({"ok": True, "data": fixture["accounts"]}))
+
+
+def list_imbox(fixture, args):
+    selected = option(args, "--account", "all")
+    limit = int(option(args, "--limit", "50"))
+    seen_ids = {str(value) for value in load_state().get("seen_ids", [])}
+    now = datetime.now(timezone.utc)
+    postings = []
+    for source in fixture["postings"]:
+        if selected != "all" and str(source["account_id"]) != str(selected):
+            continue
+        postings.append(rendered_posting(source, str(source["id"]) in seen_ids or source.get("state") == "seen", now))
+    postings.sort(key=lambda item: item["active_at"], reverse=True)
+    print(json.dumps({
+        "ok": True,
+        "data": {
+            "id": 1,
+            "name": "Imbox",
+            "postings": postings[:limit],
+            "total_count": len(postings),
+        },
+    }))
+
+
+def mark_seen(fixture, args):
+    if len(args) < 2:
+        fail("Missing posting id")
+    posting_id = str(args[1])
+    account_id = str(args[3])
+    if not any(str(item["id"]) == posting_id and str(item["account_id"]) == account_id
+               for item in fixture["postings"]):
+        fail(f"Unknown demo posting: {posting_id}")
+    state = load_state()
+    seen_ids = {str(value) for value in state.get("seen_ids", [])}
+    seen_ids.add(posting_id)
+    state["seen_ids"] = sorted(seen_ids)
+    save_state(state)
+    print(json.dumps({"ok": True, "data": {"id": posting_id, "seen": True}}))
+
+
+def watch():
+    def stop(_signum, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    print(json.dumps({"change": "ready"}), flush=True)
+    while True:
+        time.sleep(3600)
+
+
+def valid_tui_command(args):
+    try:
+        tui_index = args.index("tui")
+    except ValueError:
+        return False
+
+    prefix = args[:tui_index]
+    if prefix and not (len(prefix) == 2 and prefix[0] == "--account"
+                       and prefix[1].isdigit() and int(prefix[1]) > 0):
+        return False
+
+    values = {}
+    remote = False
+    screener = False
+    index = tui_index + 1
+    while index < len(args):
+        flag = args[index]
+        if flag == "--remote":
+            if remote:
+                return False
+            remote = True
+            index += 1
+            continue
+        if flag == "--screener":
+            if screener:
+                return False
+            screener = True
+            index += 1
+            continue
+        if flag not in ("--instance", "--topic", "--topic-title") or flag in values or index + 1 >= len(args):
+            return False
+        values[flag] = args[index + 1]
+        index += 2
+
+    if values.get("--instance") != "omarchy":
+        return False
+    topic = values.get("--topic", "")
+    if topic and (not topic.isdigit() or int(topic) <= 0):
+        return False
+    if topic and screener:
+        return False
+    if "--topic-title" in values and not topic:
+        return False
+    if remote and not (topic or screener):
+        return False
+    return True
+
+
+# The commands the panel's tabs, reader, Screener, search and row menu send. Each ends in
+# a --json somewhere; an --account=<id> or --account all may sit anywhere too.
+def plain_args(args):
+    if args.count("--json") != 1:
+        return None
+    rest = [arg for arg in args if arg != "--json"]
+    out = []
+    skip = False
+    for index, arg in enumerate(rest):
+        if skip:
+            skip = False
+            continue
+        if arg.startswith("--account="):
+            continue
+        if arg == "--account" and index + 1 < len(rest):
+            skip = True
+            continue
+        out.append(arg)
+    return out
+
+
+def rendered_kept(fixture, box, now):
+    rows = [item for item in fixture.get("kept", []) if item.get("box") == box]
+    rendered = []
+    for source in rows:
+        source = {k: v for k, v in source.items() if k != "box"}
+        rendered.append(rendered_posting(source, source.get("state") == "seen", now))
+    rendered.sort(key=lambda item: item["active_at"], reverse=True)
+    return rendered
+
+
+def search_results(fixture, words, now):
+    text, sender, recipient = [], "", ""
+    for word in words:
+        if word.startswith("--from="):
+            sender = word[7:].lower()
+        elif word.startswith("--to="):
+            recipient = word[5:].lower()
+        elif word.startswith("--attachment="):
+            continue
+        else:
+            text.append(word.lower())
+    pool = fixture["postings"] + fixture.get("kept", []) + fixture.get("sent", [])
+    out = []
+    for source in pool:
+        creator = source.get("creator", {})
+        who = (creator.get("name", "") + " " + creator.get("email_address", "")).lower()
+        body = (source.get("name", "") + " " + source.get("summary", "")).lower()
+        if sender and sender not in who:
+            continue
+        if recipient and sender == "" and "alex" not in recipient:
+            continue
+        if any(term.strip('"') not in body for term in text):
+            continue
+        stamp = (now - timedelta(minutes=int(source["minutes_ago"]))).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        out.append({
+            "id": source["id"], "topic_id": source["topic_id"], "subject": source["name"], "updated_at": stamp,
+            "messages": [{"creator": creator, "summary": source.get("summary", ""), "created_at": stamp,
+                          "app_url": "https://app.hey.com/topics/%d" % source["topic_id"], "kind": "message"}],
+        })
+    out.sort(key=lambda item: item["updated_at"], reverse=True)
+    return out[:10]
+
+
+def thread(fixture, topic, now):
+    messages = fixture.get("threads", {}).get(str(topic))
+    if messages is None:
+        pool = fixture["postings"] + fixture.get("kept", []) + fixture.get("sent", [])
+        source = next((item for item in pool if str(item.get("topic_id")) == str(topic)), None)
+        if source is None:
+            fail("Unknown demo thread: " + str(topic))
+        messages = [{"from": source["creator"]["name"], "email": source["creator"].get("email_address", ""),
+                     "minutes_ago": source["minutes_ago"], "body": source.get("summary", "")}]
+    mine = {str(account.get("email", "")) for account in fixture["accounts"]}
+    others = [message for message in messages if message["email"] not in mine]
+    out = []
+    for index, message in enumerate(messages):
+        if message["email"] in mine and others:
+            recipient = {"name": others[0]["from"], "email_address": others[0]["email"]}
+        else:
+            recipient = {"name": "Alex Rivera", "email_address": "alex.rivera@hey.com"}
+        stamp = (now - timedelta(minutes=int(message["minutes_ago"]))).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        out.append({
+            "id": int(topic) * 10 + index, "kind": "message", "created_at": stamp,
+            "creator": {"name": message["from"], "email_address": message["email"]},
+            "recipients": {"to": [recipient]},
+            "body": message["body"], "summary": message["body"][:120],
+        })
+    return out
+
+
+def extended(fixture, args):
+    words = plain_args(args)
+    if words is None:
+        return False
+    now = datetime.now(timezone.utc)
+
+    def reply(data):
+        print(json.dumps({"ok": True, "data": data}))
+        return True
+
+    if len(words) == 5 and words[:2] == ["box", "view"] and words[3] == "--limit" and words[4].isdigit():
+        if words[2] in ("laterbox", "asidebox", "bubblebox", "feedbox", "trailbox"):
+            return reply({"id": 2, "name": words[2], "postings": rendered_kept(fixture, words[2], now)})
+    if len(words) == 3 and words[:2] == ["thread", "read"] and words[2].isdigit():
+        return reply(thread(fixture, words[2], now))
+    if words == ["screener", "list"]:
+        return reply(fixture.get("screener", []))
+    if words and words[0] == "search":
+        return reply(search_results(fixture, words[1:], now))
+    if words == ["collection", "list"]:
+        return reply(fixture.get("collections", []))
+    if words == ["workflow", "list"]:
+        return reply([{"id": w["id"], "name": w["name"]} for w in fixture.get("workflows", [])])
+    if len(words) == 3 and words[:2] == ["workflow", "view"]:
+        found = next((w for w in fixture.get("workflows", []) if str(w["id"]) == words[2]), None)
+        return reply(found) if found else False
+    if words == ["contact", "list", "--all"]:
+        return reply(fixture.get("contacts", []))
+    if words == ["account", "list"]:
+        return reply(fixture["accounts"])
+    return False
+
+
+def main():
+    fixture = load_fixture()
+    args = sys.argv[1:]
+
+    if args == ["--version"]:
+        print("hey version 1.2.0")
+    elif args == ["auth", "status", "--json"]:
+        auth_status()
+    elif args[:2] == ["setup", "--silent-success"] and all(a in ("--skip-omarchy", "--skip-agents") for a in args[2:]):
+        print("SETUP COMPLETE")
+    elif args in (["account", "list", "--json"], ["accounts", "list", "--json"]):
+        list_accounts(fixture)
+    elif args in (
+        ["box", "imbox", "--limit", "50", "--json"],
+        ["box", "imbox", "--account", "all", "--limit", "50", "--json"],
+    ):
+        list_imbox(fixture, args)
+    elif args == ["screener", "list", "--count", "--json"]:
+        print(int(fixture.get("screener_count", 0)))
+    elif (len(args) == 5 and args[0] == "seen" and args[1].isdigit()
+          and args[2] == "--account" and args[3].isdigit() and args[4] == "--json"):
+        mark_seen(fixture, args)
+    elif args == ["--account", "all", "watch", "--events", "added,updated,deleted,new,resync"]:
+        watch()
+    elif valid_tui_command(args):
+        return
+    elif extended(fixture, args):
+        return
+    else:
+        fail("Unsupported demo HEY CLI command: " + " ".join(args))
+
+
+if __name__ == "__main__":
+    main()

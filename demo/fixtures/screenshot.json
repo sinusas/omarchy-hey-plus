@@ -1,0 +1,451 @@
+{
+  "accounts": [
+    {
+      "id": 1001,
+      "name": "Personal",
+      "email": "alex.rivera@hey.com"
+    },
+    {
+      "id": 1002,
+      "name": "Acme Design Co.",
+      "email": "alex@acme-design.example"
+    },
+    {
+      "id": 1003,
+      "name": "Northstar Studio",
+      "email": "alex@northstar.example"
+    }
+  ],
+  "screener_count": 2,
+  "postings": [
+    {
+      "id": 501,
+      "account_id": 1001,
+      "state": "unseen",
+      "minutes_ago": 3,
+      "name": "Plans for Friday",
+      "summary": "Want to grab lunch around noon? I found a great spot near the office.",
+      "creator": {
+        "name": "Sarah Evans",
+        "initials": "SE"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 2,
+      "topic_id": 9501
+    },
+    {
+      "id": 502,
+      "account_id": 1002,
+      "state": "unseen",
+      "minutes_ago": 12,
+      "name": "A quick review when you have a minute",
+      "summary": "The latest homepage draft is ready. I’d love your thoughts on the opening section.",
+      "creator": {
+        "name": "Maya Chen",
+        "initials": "MC"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9502
+    },
+    {
+      "id": 503,
+      "account_id": 1003,
+      "state": "unseen",
+      "minutes_ago": 28,
+      "name": "Welcome to the new studio",
+      "summary": "Here’s everything you need to know before we kick things off next week.",
+      "creator": {
+        "name": "Jordan Lee",
+        "initials": "JL"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9503
+    },
+    {
+      "id": 504,
+      "account_id": 1001,
+      "state": "unseen",
+      "minutes_ago": 46,
+      "name": "Your train tickets are confirmed",
+      "summary": "You’re all set for the morning train. The itinerary is attached.",
+      "creator": {
+        "name": "Northwind Travel",
+        "initials": "NT"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9504
+    },
+    {
+      "id": 505,
+      "account_id": 1002,
+      "state": "unseen",
+      "minutes_ago": 73,
+      "name": "Re: Fall launch plan",
+      "summary": "This sequence gives the team enough room to validate each milestone.",
+      "creator": {
+        "name": "Eli Thompson",
+        "initials": "ET"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 3,
+      "topic_id": 9505
+    },
+    {
+      "id": 506,
+      "account_id": 1003,
+      "state": "unseen",
+      "minutes_ago": 118,
+      "name": "Photos from the workshop",
+      "summary": "A few favorites from yesterday, plus the full-resolution folder.",
+      "creator": {
+        "name": "Avery Brooks",
+        "initials": "AB"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9506
+    },
+    {
+      "id": 507,
+      "account_id": 1001,
+      "state": "seen",
+      "minutes_ago": 210,
+      "name": "Your August statement",
+      "summary": "Your monthly statement is ready to view.",
+      "creator": {
+        "name": "Summit Bank",
+        "initials": "SB"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9507
+    },
+    {
+      "id": 508,
+      "account_id": 1002,
+      "state": "unseen",
+      "minutes_ago": 390,
+      "name": "Notes from today’s planning session",
+      "summary": "Everything from the discussion is captured here, including next steps.",
+      "creator": {
+        "name": "Noah Williams",
+        "initials": "NW"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9508
+    }
+  ],
+  "kept": [
+    {
+      "id": 601,
+      "account_id": 1001,
+      "state": "seen",
+      "minutes_ago": 1500,
+      "name": "Lease renewal documents",
+      "summary": "Attached are the renewal forms. Sign by the end of the month.",
+      "creator": {
+        "name": "Harbor Property Group",
+        "initials": "HP",
+        "email_address": "harbor.property.group@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9601,
+      "box": "asidebox"
+    },
+    {
+      "id": 602,
+      "account_id": 1002,
+      "state": "seen",
+      "minutes_ago": 2900,
+      "name": "Brand guidelines v3",
+      "summary": "The updated guidelines are in the shared folder, with the new type scale.",
+      "creator": {
+        "name": "Maya Chen",
+        "initials": "MC",
+        "email_address": "maya.chen@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9602,
+      "box": "asidebox"
+    },
+    {
+      "id": 603,
+      "account_id": 1003,
+      "state": "seen",
+      "minutes_ago": 4400,
+      "name": "Workshop recording",
+      "summary": "Here's the link to yesterday's recording and the slides.",
+      "creator": {
+        "name": "Jordan Lee",
+        "initials": "JL",
+        "email_address": "jordan.lee@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9603,
+      "box": "asidebox"
+    },
+    {
+      "id": 611,
+      "account_id": 1002,
+      "state": "seen",
+      "minutes_ago": 95,
+      "name": "Can you send the final numbers?",
+      "summary": "Whenever you get a chance, I need them for the board deck.",
+      "creator": {
+        "name": "Eli Thompson",
+        "initials": "ET",
+        "email_address": "eli.thompson@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9611,
+      "box": "laterbox"
+    },
+    {
+      "id": 612,
+      "account_id": 1001,
+      "state": "seen",
+      "minutes_ago": 620,
+      "name": "Dinner on Saturday?",
+      "summary": "We're thinking 7 at our place. Bring nothing but yourselves!",
+      "creator": {
+        "name": "Sarah Evans",
+        "initials": "SE",
+        "email_address": "sarah.evans@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9612,
+      "box": "laterbox"
+    },
+    {
+      "id": 621,
+      "account_id": 1001,
+      "state": "unseen",
+      "minutes_ago": 30,
+      "name": "Your library hold is ready",
+      "summary": "Pick up \"The Overstory\" by Friday at the Main Street branch.",
+      "creator": {
+        "name": "City Library",
+        "initials": "CL",
+        "email_address": "city.library@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9621,
+      "box": "bubblebox"
+    },
+    {
+      "id": 631,
+      "account_id": 1003,
+      "state": "seen",
+      "minutes_ago": 50,
+      "name": "This week in design",
+      "summary": "Five links worth your time, plus a typeface we can't stop using.",
+      "creator": {
+        "name": "Design Digest",
+        "initials": "DD",
+        "email_address": "design.digest@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9631,
+      "box": "feedbox"
+    },
+    {
+      "id": 632,
+      "account_id": 1001,
+      "state": "seen",
+      "minutes_ago": 180,
+      "name": "New episode: Slow Mornings",
+      "summary": "Episode 42 is out now, about building habits that stick.",
+      "creator": {
+        "name": "Quiet Hours Podcast",
+        "initials": "QH",
+        "email_address": "quiet.hours.podcast@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9632,
+      "box": "feedbox"
+    },
+    {
+      "id": 641,
+      "account_id": 1001,
+      "state": "seen",
+      "minutes_ago": 240,
+      "name": "Receipt for your order",
+      "summary": "Thanks for your order! Two items, shipping Tuesday.",
+      "creator": {
+        "name": "Juniper Goods",
+        "initials": "JG",
+        "email_address": "juniper.goods@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9641,
+      "box": "trailbox"
+    },
+    {
+      "id": 642,
+      "account_id": 1002,
+      "state": "seen",
+      "minutes_ago": 1300,
+      "name": "Invoice INV-2041 paid",
+      "summary": "Payment received. Thank you for your business.",
+      "creator": {
+        "name": "Northwind Billing",
+        "initials": "NB",
+        "email_address": "northwind.billing@example.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9642,
+      "box": "trailbox"
+    }
+  ],
+  "sent": [
+    {
+      "id": 701,
+      "account_id": 1001,
+      "state": "seen",
+      "minutes_ago": 140,
+      "name": "Re: Plans for Friday",
+      "summary": "Noon works! I'll book a table for two.",
+      "creator": {
+        "name": "Alex Rivera",
+        "initials": "AR",
+        "email_address": "alex.rivera@hey.com"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9701,
+      "box": "sent"
+    },
+    {
+      "id": 702,
+      "account_id": 1002,
+      "state": "seen",
+      "minutes_ago": 800,
+      "name": "Homepage feedback",
+      "summary": "A few notes on the hero section and the pricing table.",
+      "creator": {
+        "name": "Alex Rivera",
+        "initials": "AR",
+        "email_address": "alex@acme-design.example"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9702,
+      "box": "sent"
+    },
+    {
+      "id": 703,
+      "account_id": 1003,
+      "state": "seen",
+      "minutes_ago": 3000,
+      "name": "Workshop slides",
+      "summary": "Slides attached, as promised. Thanks again for coming.",
+      "creator": {
+        "name": "Alex Rivera",
+        "initials": "AR",
+        "email_address": "alex@northstar.example"
+      },
+      "entry_kind": "email",
+      "visible_entry_count": 1,
+      "topic_id": 9703,
+      "box": "sent"
+    }
+  ],
+  "screener": [
+    {
+      "id": 8101,
+      "name": "Riverside Pottery Studio",
+      "email_address": "hello@riverside-pottery.example",
+      "subject": "Spring wheel-throwing classes",
+      "summary": "Registration is open for our six-week beginner course, starting April 3...",
+      "topic_id": 9801
+    },
+    {
+      "id": 8102,
+      "name": "Taylor Brooks",
+      "email_address": "taylor.brooks@example.com",
+      "subject": "Introduction from Maya",
+      "summary": "Hi Alex! Maya suggested I reach out about the illustration project...",
+      "topic_id": 9802
+    }
+  ],
+  "threads": {
+    "9501": [
+      {
+        "from": "Sarah Evans",
+        "email": "sarah.evans@example.com",
+        "minutes_ago": 180,
+        "body": "Hi Alex,\n\nAre you free on Friday? Want to grab lunch around noon? I found a great spot near the office, a little noodle place that just opened.\n\nSarah"
+      },
+      {
+        "from": "Alex Rivera",
+        "email": "alex.rivera@hey.com",
+        "minutes_ago": 140,
+        "body": "Noon works! I'll book a table for two.\n\nAlex\n\nOn Thu, Sarah Evans wrote:\n> Are you free on Friday?"
+      },
+      {
+        "from": "Sarah Evans",
+        "email": "sarah.evans@example.com",
+        "minutes_ago": 3,
+        "body": "Perfect. See you there! I'll bring the photos from the trip."
+      }
+    ],
+    "9801": [
+      {
+        "from": "Riverside Pottery Studio",
+        "email": "hello@riverside-pottery.example",
+        "minutes_ago": 300,
+        "body": "Hello!\n\nRegistration is open for our six-week beginner course in wheel throwing, starting April 3. Classes run Tuesday evenings from 6 to 8, and all clay and glazes are included.\n\nReply to this email to save a spot.\n\nRiverside Pottery Studio"
+      }
+    ]
+  },
+  "collections": [
+    {
+      "id": 1,
+      "name": "Receipts"
+    },
+    {
+      "id": 2,
+      "name": "Trip planning"
+    }
+  ],
+  "workflows": [
+    {
+      "id": 3,
+      "name": "Follow up",
+      "stages": [
+        {
+          "id": 31,
+          "name": "Waiting"
+        },
+        {
+          "id": 32,
+          "name": "Done"
+        }
+      ]
+    }
+  ],
+  "contacts": [
+    {
+      "name": "Sarah Evans",
+      "email_address": "sarah.evans@example.com"
+    },
+    {
+      "name": "Maya Chen",
+      "email_address": "maya.chen@example.com"
+    }
+  ]
+}

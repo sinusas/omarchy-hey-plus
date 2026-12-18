@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.sinusas.hey-plus",
   "name": "HEY Plus",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Kevin Sinusas",
   "license": "MIT",
   "description": "Your HEY email in the Omarchy bar. Read, file, search and reply to your mail from a panel. Open another window only when you want to. Unofficial; builds on 37signals' HEY plugin.",

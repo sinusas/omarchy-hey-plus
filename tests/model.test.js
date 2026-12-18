@@ -117,6 +117,51 @@ test("boundedCaptureCommand caps stdout and stderr at one detectable extra byte"
   assert.equal(command[12], String(Model.finiteCommandKillGraceSec))
 })
 
+// Live processes whose command line is exactly these arguments.
+function processesRunning(argv) {
+  const wanted = argv.join("\0") + "\0"
+  return fs.readdirSync("/proc").filter(name => /^\d+$/.test(name)).filter(pid => {
+    try { return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8") === wanted } catch (error) { return false }
+  })
+}
+
+test("boundedCaptureCommand exits only after a large output has been handed over", { timeout: 20000 }, async () => {
+  // The shell reads through a pipe, and slowly when it is busy. Before the fix the wrapper
+  // exited while its head was still writing, so the shell saw the exit and cut-off JSON.
+  const total = 600000
+  const stdoutLimit = 1048573 // only this test uses it, so its head can be told apart
+  const command = Model.boundedCaptureCommand(["bash", "-c", `head -c ${total} /dev/zero | tr '\\0' x`], stdoutLimit)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hey-capture-"))
+  const fifo = path.join(dir, "stdout")
+  try {
+    assert.equal(spawnSync("mkfifo", [fifo]).status, 0)
+    const readFd = fs.openSync(fifo, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK)
+    const writeFd = fs.openSync(fifo, "w")
+    const child = spawn(command[0], command.slice(1), { stdio: ["ignore", writeFd, "ignore"] })
+    fs.closeSync(writeFd)
+    let received = 0
+    let exited = false
+    let headsAtExit = null
+    child.on("exit", () => { headsAtExit = processesRunning(["head", "-c", String(stdoutLimit + 1)]); exited = true })
+    const buffer = Buffer.alloc(4096)
+    for (;;) {
+      let count = -1
+      try { count = fs.readSync(readFd, buffer, 0, buffer.length, null) } catch (error) {
+        if (error.code !== "EAGAIN") throw error
+      }
+      if (count === 0 && exited) break
+      if (count > 0) received += count
+      await delay(2)
+    }
+    fs.closeSync(readFd)
+
+    assert.deepEqual(headsAtExit, [])
+    assert.equal(received, total)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("boundedCaptureCommand times out a silent TERM-ignoring payload", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "hey-output-timeout-"))
   const pidPath = path.join(directory, "payload.pid")

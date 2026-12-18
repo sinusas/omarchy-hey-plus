@@ -90,15 +90,20 @@ var boundedCaptureScript = "stdout_limit=$1; stderr_limit=$2; deadline=$3; grace
   + "terminate_child() { if [ -n \"$child_pid\" ]; then kill -TERM -- \"-$child_pid\" 2>/dev/null || true; kill -TERM \"$child_pid\" 2>/dev/null || true; wait_for_group; kill -KILL -- \"-$child_pid\" 2>/dev/null || true; wait \"$child_pid\" 2>/dev/null || true; child_pid=; fi; }; "
   + "stop_child() { trap '' HUP INT TERM USR1; stop_timer; terminate_child; exit 143; }; "
   + "trap 'timed_out=1' USR1; trap stop_child HUP INT TERM; "
-  + "setpriv --pdeathsig KILL setsid \"$@\" "
-  + "> >(head -c \"$((stdout_limit + 1))\") "
-  + "2> >(head -c \"$((stderr_limit + 1))\" >&2) & child_pid=$!; "
+  + "exec 3> >(head -c \"$((stdout_limit + 1))\"); out_pid=$!; "
+  + "exec 4> >(head -c \"$((stderr_limit + 1))\" >&2 3>&-); err_pid=$!; "
+  + "setpriv --pdeathsig KILL setsid \"$@\" >&3 2>&4 3>&- 4>&- & child_pid=$!; "
   + "if [ \"$deadline\" -gt 0 ]; then parent_pid=$BASHPID; "
   + "setpriv --pdeathsig KILL setsid bash -c 'sleep \"$1\" || exit 0; kill -USR1 \"$2\" 2>/dev/null || exit 0; kill -TERM -- \"-$3\" 2>/dev/null || true; kill -TERM \"$3\" 2>/dev/null || true; end=$((SECONDS + $4)); while kill -0 -- \"-$3\" 2>/dev/null && [ \"$SECONDS\" -lt \"$end\" ]; do sleep 0.1; done; if kill -0 -- \"-$3\" 2>/dev/null; then kill -KILL -- \"-$3\" 2>/dev/null || true; fi' "
-  + "hey-output-timeout \"$deadline\" \"$parent_pid\" \"$child_pid\" \"$grace\" & timer_pid=$!; fi; "
+  + "hey-output-timeout \"$deadline\" \"$parent_pid\" \"$child_pid\" \"$grace\" 3>&- 4>&- & timer_pid=$!; fi; "
   + "wait \"$child_pid\"; status=$?; "
   + "if [ \"$timed_out\" -eq 1 ]; then wait \"$child_pid\" 2>/dev/null || true; status=124; wait \"$timer_pid\" 2>/dev/null || true; timer_pid=; "
-  + "else stop_timer; cleanup_group; fi; child_pid=; exit \"$status\""
+  + "else stop_timer; cleanup_group; fi; child_pid=; "
+  // The output passes through head, which may still be writing when the payload exits:
+  // exiting first would let the reader see the process end before all of it arrived.
+  + "exec 3>&- 4>&-; end=$((SECONDS + grace + 1)); "
+  + "while { kill -0 \"$out_pid\" || kill -0 \"$err_pid\"; } 2>/dev/null && [ \"$SECONDS\" -lt \"$end\" ]; do sleep 0.02; done; "
+  + "exit \"$status\""
 
 function boundedCaptureCommand(command, stdoutLimit, stderrLimit, timeoutSeconds, killGraceSeconds) {
   var source = Array.isArray(command) ? command : []

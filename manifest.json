@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "Kevin Sinusas",
   "license": "MIT",
-  "description": "Unofficial HEY email panel: read, reply and file email, Set Aside, Reply Later, Bubble Up, The Feed, Paper Trail, the Screener and search, all from the bar. Based on 37signals' HEY plugin.",
+  "description": "Your HEY email in the Omarchy bar. Read, file, search and reply to your mail from a panel. Open another window only when you want to. Unofficial; builds on 37signals' HEY plugin.",
   "kinds": [
     "service",
     "bar-widget"
@@ -16,7 +16,7 @@
   },
   "barWidget": {
     "displayName": "HEY Plus",
-    "description": "Your HEY email in the bar: read and reply in the panel, the kept boxes, the Screener and search. Unofficial; needs the HEY CLI.",
+    "description": "Your HEY email in the bar: read, file, search and reply from a panel. Unofficial; needs the HEY CLI.",
     "category": "Communication",
     "aliases": [
       "hey",

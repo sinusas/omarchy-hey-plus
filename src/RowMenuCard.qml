@@ -406,12 +406,13 @@ FocusScope {
       visible: root.mode === "menu"
       anchors.left: parent.left
       anchors.right: parent.right
-      // Under the thread, it takes at most half the card and scrolls.
-      anchors.top: root.menuOverReader ? undefined : header.bottom
-      height: Math.min(menuColumn.implicitHeight, Math.round(card.height * 0.5))
+      // From the bottom up, sized here rather than anchored under the header (an anchor
+      // switched off at run time left the height stuck at full): under the thread it takes
+      // at most half the card and scrolls; else everything under the header.
       anchors.bottom: parent.bottom
       anchors.margins: Style.space(10)
-      anchors.topMargin: Style.space(6)
+      height: root.menuOverReader ? Math.min(menuColumn.implicitHeight, Math.round(card.height * 0.5))
+        : Math.max(0, card.height - (header.y + header.height + Style.space(6)) - Style.space(10))
       contentWidth: width
       contentHeight: menuColumn.implicitHeight
       clip: true

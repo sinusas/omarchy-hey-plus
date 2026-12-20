@@ -47,3 +47,10 @@ test("the menu from the list sits at the bottom with its email in view above", (
   assert.match(panel, /y:\s*root\.menuFromList \? Math\.max\(topY, parent\.height - height\) : topY/)
   assert.match(panel, /onModeChanged:\s*if \(root\.menuFromList\) Qt\.callLater\(root\.keepSelectionAboveCard\)/)
 })
+
+test("the menu under the thread is sized, never re-anchored at run time", () => {
+  const card = fs.readFileSync(path.join(__dirname, "..", "src", "RowMenuCard.qml"), "utf8")
+  const menu = card.slice(card.indexOf("id: menuFlick"), card.indexOf("contentWidth", card.indexOf("id: menuFlick")))
+  assert.doesNotMatch(menu, /anchors\.top/)
+  assert.match(menu, /height: root\.menuOverReader \? Math\.min\(menuColumn\.implicitHeight, Math\.round\(card\.height \* 0\.5\)\)/)
+})

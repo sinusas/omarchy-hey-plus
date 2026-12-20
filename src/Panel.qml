@@ -614,7 +614,8 @@ Panel {
     function show(): void { root.open() }
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
-    // Opens the panel on a tab with the row menu (or "read", the thread reader;
+    // Opens the panel on a tab with the row menu (or "read", the thread reader; "more", the
+    // reader with its More… menu;
     // "date"; or a typing box: reply, forward, rename, note, newCollection) on its first
     // email, or the Nth with "read:N", for an agent to look at. Nothing is changed or sent
     // (reading here does not mark it seen).
@@ -629,6 +630,7 @@ Panel {
       var item = root.filteredNotifications[at]
       if (!mode || mode === "menu") rowCard.openMenu(item, root.stateFilter, "")
       else if (mode === "read") rowCard.openReader(item, root.stateFilter)
+      else if (mode === "more") { rowCard.openReader(item, root.stateFilter); rowCard.choose({ kind: "menu" }) }
       else if (mode === "date") rowCard.openDate(item, root.stateFilter, false)
       else rowCard.openComposer(mode, item, root.stateFilter, {}, false)
       return "ok"

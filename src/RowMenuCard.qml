@@ -31,9 +31,9 @@ FocusScope {
   readonly property bool active: mode !== ""
   // More… from the reader: the thread stays in view, the menu its own panel docked under it.
   readonly property bool menuOverReader: mode === "menu" && menuFrom === "read"
-  // Workflows and collections left out of the menu, by name (the panel's settings):
-  // { workflows: [...], collections: [...] }.
-  property var hiddenMenuItems: ({ workflows: [], collections: [] })
+  // Workflows, collections and labels left out of the menu, by name (the panel's
+  // settings): { workflows: [...], collections: [...], labels: [...] }.
+  property var hiddenMenuItems: ({ workflows: [], collections: [], labels: [] })
   // The typing box is showing (what it holds is not to be replaced).
   readonly property bool composing: active && mode !== "menu" && mode !== "read" && mode !== "date"
   property int cursorEntry: -1
@@ -49,7 +49,7 @@ FocusScope {
   readonly property string boxSuffix: tab === "aside" ? " · Set Aside" : tab === "later" ? " · Reply Later"
     : tab === "bubble" ? " · Bubble Up" : tab === "feed" ? " · The Feed" : tab === "trail" ? " · Paper Trail"
     : tab === "screener" ? " · Screener" : tab === "search" ? " · search result" : ""
-  readonly property var lookups: actions && item ? actions.lookupsFor(item.accountId) : ({ collections: [], workflows: [] })
+  readonly property var lookups: actions && item ? actions.lookupsFor(item.accountId) : ({ collections: [], labels: [], workflows: [] })
   readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read", hiddenMenuItems) : []
 
   // "open" choices: the panel closes first (Panel.openThenClose).
@@ -605,8 +605,10 @@ FocusScope {
               width: parent.width
               spacing: Style.space(4)
 
+              // A row's label (Box, Collection, an Action workflow…); "" keeps the
+              // room, so an unlabeled row lines up with labeled ones above it.
               Text {
-                visible: !!entryItem.modelData.label
+                visible: entryItem.modelData.label !== undefined && entryItem.modelData.label !== null
                 width: visible ? Style.space(72) : 0
                 height: visible ? Style.space(24) : 0
                 text: entryItem.modelData.label || ""

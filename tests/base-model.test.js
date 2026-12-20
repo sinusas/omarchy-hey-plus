@@ -184,6 +184,7 @@ test("parseNotifications normalizes postings and account metadata", () => {
     // The row menu's fields (no numeric topic in this posting's URL).
     topicId: "",
     collections: [],
+    labels: [],
     workflows: []
   })
 })
@@ -382,4 +383,11 @@ test("notificationMeta includes available time, sender, and optional account", (
   assert.equal(Model.notificationMeta(item, now, true), "2:30pm • Ada • Work")
   assert.equal(Model.notificationMeta({ creator: "Ada" }, now, true), "Ada")
   assert.equal(Model.notificationMeta(null, now, true), "")
+})
+
+test("a posting's labels come from HEY's folders", () => {
+  const parsed = Model.parseNotifications(response({ postings: [
+    posting({ id: "email-2", folders: [{ id: 900021, name: "Receipts", app_url: "https://app.hey.com/folders/900021" }] })
+  ] }), 50, [])
+  assert.deepEqual(parsed.items[0].labels, [{ id: "900021", name: "Receipts" }])
 })

@@ -107,8 +107,8 @@ function workflowState(item, workflowId) {
   return null
 }
 
-function inCollection(item, collectionId) {
-  var list = item && item.collections ? item.collections : []
+function inCollection(item, collectionId, key) {
+  var list = item && item[key || "collections"] ? item[key || "collections"] : []
   for (var i = 0; i < list.length; i++) {
     if (str(list[i].id) === str(collectionId)) return true
   }
@@ -165,12 +165,45 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
     if (target === "imbox" && (tab === "aside" || tab === "later")) continue
     moves.push({ label: boxLabels[target], action: { kind: "move", to: target } })
   }
-  // Done with it here, too: seen (or unseen), spam, trash. Ignore is the I key.
-  moves.push(item.unread ? { label: "Seen", hint: "E", action: { kind: "seen" } } : { label: "Unseen", action: { kind: "unseen" } })
-  moves.push({ label: "Spam", hint: "!", danger: true, action: { kind: "spam" } })
-  moves.push({ label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } })
+  // Move to: a row each, labeled: the boxes; the collections and labels (each a ✓ to
+  // toggle: the email stays where it is); and, unlabeled, done with it here: seen (or
+  // unseen), ignore, spam, trash.
   entries.push({ heading: "Move to", section: "move" })
-  entries.push({ chips: moves, section: "move" })
+  entries.push({ label: "Box", chips: moves, section: "move" })
+  var allCollections = look.collections || []
+  var collections = allCollections.filter(shownBy(leaveOut.collections))
+  var collectionChips = []
+  for (var c = 0; c < collections.length; c++) {
+    var checked = inCollection(item, collections[c].id)
+    collectionChips.push({
+      label: collections[c].name,
+      checked: checked,
+      action: { kind: checked ? "collectionRemove" : "collectionAdd", collectionId: str(collections[c].id), collectionName: collections[c].name }
+    })
+  }
+  collectionChips.push({ label: "New…", action: { kind: "newCollection" } })
+  if (collections.length > 0 || allCollections.length === 0)
+    entries.push({ label: "Collection", chips: collectionChips, section: "collection" })
+  // Labels only once there are some (HEY makes them elsewhere).
+  var labels = (look.labels || []).filter(shownBy(leaveOut.labels))
+  if (labels.length > 0) {
+    var labelChips = []
+    for (var l = 0; l < labels.length; l++) {
+      var labeled = inCollection(item, labels[l].id, "labels")
+      labelChips.push({
+        label: labels[l].name,
+        checked: labeled,
+        action: { kind: labeled ? "labelRemove" : "labelAdd", labelId: str(labels[l].id), labelName: labels[l].name }
+      })
+    }
+    entries.push({ label: "Label", chips: labelChips, section: "label" })
+  }
+  entries.push({ label: "", section: "move", chips: [
+    item.unread ? { label: "Seen", hint: "E", action: { kind: "seen" } } : { label: "Unseen", action: { kind: "unseen" } },
+    { label: "Ignore", hint: "I", action: { kind: "ignore" } },
+    { label: "Spam", hint: "!", danger: true, action: { kind: "spam" } },
+    { label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } }
+  ] })
 
   if (tab !== "bubble") {
     var bubbles = []
@@ -200,23 +233,6 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
       if (state !== null) stages.push({ label: "Remove", action: { kind: "workflowRemove", workflowId: str(flow.id), workflowName: flow.name } })
       entries.push({ label: flow.name, chips: stages, section: "workflow" })
     }
-  }
-
-  var allCollections = look.collections || []
-  var collections = allCollections.filter(shownBy(leaveOut.collections))
-  var collectionChips = []
-  for (var c = 0; c < collections.length; c++) {
-    var checked = inCollection(item, collections[c].id)
-    collectionChips.push({
-      label: collections[c].name,
-      checked: checked,
-      action: { kind: checked ? "collectionRemove" : "collectionAdd", collectionId: str(collections[c].id), collectionName: collections[c].name }
-    })
-  }
-  collectionChips.push({ label: "New…", action: { kind: "newCollection" } })
-  if (collections.length > 0 || allCollections.length === 0) {
-    entries.push({ heading: "Collection", section: "collection" })
-    entries.push({ chips: collectionChips, section: "collection" })
   }
 
   entries.push({ heading: "Thread" })
@@ -396,6 +412,16 @@ function actionPlan(action, item, tab, extra) {
     return { running: "Adding to " + action.collectionName + "…", done: "In " + action.collectionName,
       commands: [hey(["collection", "add", topic, "--to=" + action.collectionId])],
       undo: { done: "Out of " + action.collectionName, commands: [hey(["collection", "remove", topic, "--from=" + action.collectionId])] } }
+  case "labelAdd":
+    if (!action.labelId) return null
+    return { running: "Labeling " + action.labelName + "…", done: "Labeled " + action.labelName,
+      commands: [hey(["label", "add", id, "--to=" + action.labelId])],
+      undo: { done: "Label " + action.labelName + " off", commands: [hey(["label", "remove", id, "--from=" + action.labelId])] } }
+  case "labelRemove":
+    if (!action.labelId) return null
+    return { running: "Taking off " + action.labelName + "…", done: "Label " + action.labelName + " off",
+      commands: [hey(["label", "remove", id, "--from=" + action.labelId])],
+      undo: { done: "Labeled " + action.labelName + " again", commands: [hey(["label", "add", id, "--to=" + action.labelId])] } }
   case "collectionRemove":
     if (topic === "") return null
     return { running: "Taking it out of " + action.collectionName + "…", done: "Out of " + action.collectionName,

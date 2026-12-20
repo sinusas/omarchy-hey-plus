@@ -119,9 +119,10 @@ in its own panel under the thread, so the email stays in view. Its **×** (or Es
 
 ### The row menu
 
-Every tab's menu has Open in; Move to (the other boxes, then Seen, Spam and Trash); Bubble up; your
-workflows and collections (the settings choose which); and Copy share link, Rename… and Add note….
-Ignore is the `I` key. Opened from the list, the menu sits at the bottom of the panel with that email
+Every tab's menu has Open in; Move to, a row each for the other boxes, your collections, your labels
+(once you have some) and Seen, Ignore, Spam and Trash; Bubble up; your workflows; and Copy share
+link, Rename… and Add note…. The settings choose which workflows, collections and labels it lists.
+Opened from the list, the menu sits at the bottom of the panel with that email
 in view above, and the three most-used actions for that tab are big buttons at its top, such as
 Reply, Forward and Mark seen in New. **×** at its top right (or Esc) closes it.
 
@@ -206,7 +207,7 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | Search after a pause of | `searchDelayMs` | 600, 300, 1000 or 1500 ms |
 | Keep a search for next time | `searchKeepMinutes` | 5 minutes, 0 (start empty), 30, -1 (always) |
 | Tabs | `hiddenTabs` | which of Set Aside, Reply Later, Bubble Up, The Feed, Paper Trail and Screener to hide |
-| In the More… menu | `hiddenMenuWorkflows`, `hiddenMenuCollections` | workflow and collection names to leave out of the row menu |
+| In the More… menu | `hiddenMenuWorkflows`, `hiddenMenuCollections`, `hiddenMenuLabels` | workflow, collection and label names to leave out of the row menu |
 | Also count as me | `meAlso` | extra addresses for `from:me` and `to:me`, separated by commas |
 
 ## Live updates and notifications

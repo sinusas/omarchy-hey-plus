@@ -652,9 +652,11 @@ function normalizeNotification(value, accountsById) {
     unread: posting.seen !== true,
     bubbledUp: posting.bubbled_up === true,
     unreadCount: boundedRemoteCount(posting.visible_entry_count, 1),
-    // For the row menu: the thread, and the collections and workflows it is in.
+    // For the row menu: the thread, and the collections, labels (HEY's `folders`) and
+    // workflows it is in.
     topicId: boundedString(posting.topic_id || topicIdFromUrl(posting.app_url) || "", remoteIdCharacterLimit),
     collections: postingCollections(posting.collections),
+    labels: postingCollections(posting.folders),
     workflows: postingWorkflows(posting.workflows)
   }
 }

@@ -17,7 +17,7 @@ Item {
   property int undoWindowMs: 10000
   property int sendDelayMs: 10000
 
-  // { accountId: { collections, workflows, loaded } }
+  // { accountId: { collections, labels, workflows, loaded } }
   property var lookups: ({})
   property var contacts: ({})
   // The last threads read in the panel, { topicId: { messages, ok, error } }: a second look
@@ -381,14 +381,14 @@ Item {
   }
 
   function lookupsFor(accountId) {
-    return lookups[String(accountId || "")] || { collections: [], workflows: [], loaded: false }
+    return lookups[String(accountId || "")] || { collections: [], labels: [], workflows: [], loaded: false }
   }
 
   function setLookup(accountId, key, value) {
     var all = {}
     for (var k in lookups) all[k] = lookups[k]
     var entry = {}
-    var old = all[accountId] || { collections: [], workflows: [], loaded: false }
+    var old = all[accountId] || { collections: [], labels: [], workflows: [], loaded: false }
     for (var e in old) entry[e] = old[e]
     entry[key] = value
     all[accountId] = entry
@@ -404,6 +404,9 @@ Item {
     setLookup(account, "loaded", true)
     call(["hey", "collection", "list"], account, stillCurrent(function(exitCode, stdout) {
       if (exitCode === 0) setLookup(account, "collections", RowMenu.parseCollections(stdout))
+    }))
+    call(["hey", "label", "list"], account, stillCurrent(function(exitCode, stdout) {
+      if (exitCode === 0) setLookup(account, "labels", RowMenu.parseCollections(stdout))
     }))
     call(["hey", "workflow", "list"], account, stillCurrent(function(exitCode, stdout) {
       if (exitCode !== 0) return

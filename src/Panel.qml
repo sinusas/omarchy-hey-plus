@@ -163,7 +163,7 @@ Panel {
   // Every workflow and collection name read so far, any account, for the settings page:
   // { workflows: [...], collections: [...] }, sorted.
   readonly property var menuLookupNames: {
-    var names = { workflows: [], collections: [] }
+    var names = { workflows: [], collections: [], labels: [] }
     var all = service.actions.lookups
     for (var account in all) {
       var entry = all[account] || {}
@@ -173,9 +173,13 @@ Panel {
       ;(entry.collections || []).forEach(function(collection) {
         if (names.collections.indexOf(String(collection.name)) < 0) names.collections.push(String(collection.name))
       })
+      ;(entry.labels || []).forEach(function(label) {
+        if (names.labels.indexOf(String(label.name)) < 0) names.labels.push(String(label.name))
+      })
     }
     names.workflows.sort()
     names.collections.sort()
+    names.labels.sort()
     return names
   }
 
@@ -192,10 +196,11 @@ Panel {
     loadMenuLookups()
   }
 
-  // Shows or hides one workflow or collection in the row menu (key: hiddenMenuWorkflows or
-  // hiddenMenuCollections).
+  // Shows or hides one workflow, collection or label in the row menu (key: hiddenMenuWorkflows,
+  // hiddenMenuCollections or hiddenMenuLabels).
   function toggleMenuName(key, name) {
-    var current = key === "hiddenMenuWorkflows" ? service.hiddenMenuWorkflows : service.hiddenMenuCollections
+    var current = key === "hiddenMenuWorkflows" ? service.hiddenMenuWorkflows
+      : key === "hiddenMenuLabels" ? service.hiddenMenuLabels : service.hiddenMenuCollections
     var hidden = current.filter(function(entry) { return entry !== name })
     if (hidden.length === current.length) hidden.push(name)
     var values = {}
@@ -1518,7 +1523,8 @@ Panel {
         onYChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         onModeChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         actions: service.actions
-        hiddenMenuItems: ({ workflows: service.hiddenMenuWorkflows, collections: service.hiddenMenuCollections })
+        hiddenMenuItems: ({ workflows: service.hiddenMenuWorkflows, collections: service.hiddenMenuCollections,
+          labels: service.hiddenMenuLabels })
         openButtonAction: service.openButtonAction
         foreground: root.foreground
         dim: root.dim
@@ -1912,7 +1918,9 @@ Panel {
                   { key: "hiddenMenuWorkflows", label: "Workflows", names: root.menuLookupNames.workflows,
                     hidden: service.hiddenMenuWorkflows },
                   { key: "hiddenMenuCollections", label: "Collections", names: root.menuLookupNames.collections,
-                    hidden: service.hiddenMenuCollections }
+                    hidden: service.hiddenMenuCollections },
+                  { key: "hiddenMenuLabels", label: "Labels", names: root.menuLookupNames.labels,
+                    hidden: service.hiddenMenuLabels }
                 ]
 
                 Column {

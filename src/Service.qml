@@ -64,6 +64,9 @@ Item {
     var value = setting("hiddenTabs", [])
     return Array.isArray(value) ? value.map(function(tab) { return String(tab) }) : []
   }
+  // Workflows and collections left out of the row menu, by name.
+  readonly property var hiddenMenuWorkflows: stringList(setting("hiddenMenuWorkflows", []))
+  readonly property var hiddenMenuCollections: stringList(setting("hiddenMenuCollections", []))
   readonly property string openOn: choiceSetting("openOn", "last", ["last", "new"])
   readonly property string factsLine: choiceSetting("factsLine", "rotate", ["rotate", "first", "off"])
   readonly property int searchDelayMs: Number(choiceSetting("searchDelayMs", "600", ["300", "600", "1000", "1500"]))
@@ -152,6 +155,10 @@ Item {
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
     return value === undefined || value === null ? fallback : value
+  }
+
+  function stringList(value) {
+    return Array.isArray(value) ? value.map(function(entry) { return String(entry) }) : []
   }
 
   function choiceSetting(name, fallback, choices) {

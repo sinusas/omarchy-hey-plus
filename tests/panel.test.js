@@ -52,5 +52,6 @@ test("the menu under the thread is sized, never re-anchored at run time", () => 
   const card = fs.readFileSync(path.join(__dirname, "..", "src", "RowMenuCard.qml"), "utf8")
   const menu = card.slice(card.indexOf("id: menuFlick"), card.indexOf("contentWidth", card.indexOf("id: menuFlick")))
   assert.doesNotMatch(menu, /anchors\.top/)
-  assert.match(menu, /height: root\.menuOverReader \? Math\.min\(menuColumn\.implicitHeight, Math\.round\(card\.height \* 0\.5\)\)/)
+  // As tall as it needs under the thread, leaving the thread its lines.
+  assert.match(menu, /height: root\.menuOverReader\s*\? Math\.min\(menuColumn\.implicitHeight, Math\.max\(Style\.space\(80\), card\.height/)
 })

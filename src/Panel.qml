@@ -159,6 +159,49 @@ Panel {
 
   // The Tabs setting hides tabs (and their keys); a hidden tab in view goes to New.
   function tabShown(tab) { return service.hiddenTabs.indexOf(tab) < 0 }
+
+  // Every workflow and collection name read so far, any account, for the settings page:
+  // { workflows: [...], collections: [...] }, sorted.
+  readonly property var menuLookupNames: {
+    var names = { workflows: [], collections: [] }
+    var all = service.actions.lookups
+    for (var account in all) {
+      var entry = all[account] || {}
+      ;(entry.workflows || []).forEach(function(flow) {
+        if (names.workflows.indexOf(String(flow.name)) < 0) names.workflows.push(String(flow.name))
+      })
+      ;(entry.collections || []).forEach(function(collection) {
+        if (names.collections.indexOf(String(collection.name)) < 0) names.collections.push(String(collection.name))
+      })
+    }
+    names.workflows.sort()
+    names.collections.sort()
+    return names
+  }
+
+  // Each account's workflows and collections, for the settings page to list.
+  function loadMenuLookups() {
+    var ids = service.accounts.map(function(account) { return String(account.id) })
+      .filter(function(id) { return id !== "all" })
+    if (ids.length === 0) ids = [""]
+    ids.forEach(function(id) { service.actions.loadLookups(id) })
+  }
+
+  onSettingsOpenChanged: if (settingsOpen) {
+    rowCard.close()
+    loadMenuLookups()
+  }
+
+  // Shows or hides one workflow or collection in the row menu (key: hiddenMenuWorkflows or
+  // hiddenMenuCollections).
+  function toggleMenuName(key, name) {
+    var current = key === "hiddenMenuWorkflows" ? service.hiddenMenuWorkflows : service.hiddenMenuCollections
+    var hidden = current.filter(function(entry) { return entry !== name })
+    if (hidden.length === current.length) hidden.push(name)
+    var values = {}
+    values[key] = hidden.length > 0 ? hidden : undefined
+    root.persistSettings(values)
+  }
   Connections {
     target: service
     function onHiddenTabsChanged() { if (!root.tabShown(root.stateFilter)) root.setStateFilter("unread") }
@@ -1475,6 +1518,7 @@ Panel {
         onYChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         onModeChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         actions: service.actions
+        hiddenMenuItems: ({ workflows: service.hiddenMenuWorkflows, collections: service.hiddenMenuCollections })
         openButtonAction: service.openButtonAction
         foreground: root.foreground
         dim: root.dim
@@ -1847,6 +1891,79 @@ Panel {
                     }
                   }
                 }
+              }
+            }
+
+            // Which workflows and collections the row menu (More…) lists.
+            Column {
+              width: parent.width
+              spacing: Style.space(6)
+
+              Text {
+                text: "IN THE MORE… MENU"
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              Repeater {
+                model: [
+                  { key: "hiddenMenuWorkflows", label: "Workflows", names: root.menuLookupNames.workflows,
+                    hidden: service.hiddenMenuWorkflows },
+                  { key: "hiddenMenuCollections", label: "Collections", names: root.menuLookupNames.collections,
+                    hidden: service.hiddenMenuCollections }
+                ]
+
+                Column {
+                  id: lookupGroup
+                  required property var modelData
+                  width: parent.width
+                  spacing: Style.space(3)
+
+                  Text {
+                    text: lookupGroup.modelData.label + (lookupGroup.modelData.names.length === 0 ? ": none yet" : "")
+                    color: root.foreground
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                  }
+
+                  Flow {
+                    width: parent.width
+                    spacing: Style.space(4)
+
+                    Repeater {
+                      model: lookupGroup.modelData.names
+
+                      Button {
+                        required property var modelData
+                        readonly property bool shown: lookupGroup.modelData.hidden.indexOf(modelData) < 0
+                        text: (shown ? "✓ " : "") + modelData
+                        selected: shown
+                        tooltipText: shown ? "In the menu: click to leave it out" : "Left out: click to show it"
+                        foreground: root.foreground
+                        background: "transparent"
+                        accent: Commons.Color.accent
+                        bordered: true
+                        fontFamily: root.fontFamily
+                        fontSize: Style.font.bodySmall
+                        horizontalPadding: Style.space(7)
+                        verticalPadding: Style.space(2)
+                        onClicked: root.toggleMenuName(lookupGroup.modelData.key, modelData)
+                      }
+                    }
+                  }
+                }
+              }
+
+              Text {
+                width: parent.width
+                text: "A section goes from the menu when you leave all of it out."
+                textFormat: Text.PlainText
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                wrapMode: Text.Wrap
               }
             }
 

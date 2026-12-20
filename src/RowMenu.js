@@ -119,9 +119,16 @@ function inCollection(item, collectionId) {
 // hint, action }) or a row of choices ({ label?, chips: [{ label, hint, action,
 // checked, danger }] }). `section` marks where V, C and W open it. Opened from the reader
 // (fromReader), it leaves out the big first choices: the reader's own buttons are those.
-function menuEntries(item, tab, lookups, fromReader) {
+// hidden: { workflows, collections }, names the settings leave out; a section all of whose
+// entries are left out goes.
+function menuEntries(item, tab, lookups, fromReader, hidden) {
   if (!item) return []
   var look = lookups || {}
+  var leaveOut = hidden || {}
+  var shownBy = function(names) {
+    var out = names || []
+    return function(entry) { return out.indexOf(str(entry.name)) < 0 }
+  }
   var entries = []
   var replyRow = { label: "Reply…", hint: "⇧R", action: { kind: "reply" } }
   var forwardRow = { label: "Forward…", hint: "F", action: { kind: "forward" } }
@@ -158,6 +165,10 @@ function menuEntries(item, tab, lookups, fromReader) {
     if (target === "imbox" && (tab === "aside" || tab === "later")) continue
     moves.push({ label: boxLabels[target], action: { kind: "move", to: target } })
   }
+  // Done with it here, too: seen (or unseen), spam, trash. Ignore is the I key.
+  moves.push(item.unread ? { label: "Seen", hint: "E", action: { kind: "seen" } } : { label: "Unseen", action: { kind: "unseen" } })
+  moves.push({ label: "Spam", hint: "!", danger: true, action: { kind: "spam" } })
+  moves.push({ label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } })
   entries.push({ heading: "Move to", section: "move" })
   entries.push({ chips: moves, section: "move" })
 
@@ -171,7 +182,7 @@ function menuEntries(item, tab, lookups, fromReader) {
     entries.push({ chips: bubbles })
   }
 
-  var workflows = look.workflows || []
+  var workflows = (look.workflows || []).filter(shownBy(leaveOut.workflows))
   if (workflows.length > 0) {
     entries.push({ heading: "Workflow", section: "workflow" })
     for (var w = 0; w < workflows.length; w++) {
@@ -191,7 +202,8 @@ function menuEntries(item, tab, lookups, fromReader) {
     }
   }
 
-  var collections = look.collections || []
+  var allCollections = look.collections || []
+  var collections = allCollections.filter(shownBy(leaveOut.collections))
   var collectionChips = []
   for (var c = 0; c < collections.length; c++) {
     var checked = inCollection(item, collections[c].id)
@@ -202,21 +214,16 @@ function menuEntries(item, tab, lookups, fromReader) {
     })
   }
   collectionChips.push({ label: "New…", action: { kind: "newCollection" } })
-  entries.push({ heading: "Collection", section: "collection" })
-  entries.push({ chips: collectionChips, section: "collection" })
+  if (collections.length > 0 || allCollections.length === 0) {
+    entries.push({ heading: "Collection", section: "collection" })
+    entries.push({ chips: collectionChips, section: "collection" })
+  }
 
   entries.push({ heading: "Thread" })
   entries.push({ chips: [
     { label: "Copy share link", hint: "⇧L", action: { kind: "share" } },
     { label: "Rename…", action: { kind: "rename" } },
     { label: "Add note…", action: { kind: "note" } }
-  ] })
-
-  entries.push({ heading: "" })
-  entries.push({ chips: [
-    { label: "Ignore", hint: "I", action: { kind: "ignore" } },
-    { label: "Spam", hint: "!", danger: true, action: { kind: "spam" } },
-    { label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } }
   ] })
   return entries
 }

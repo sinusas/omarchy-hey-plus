@@ -114,15 +114,16 @@ right:
 - **Bubble** picks a day for it to come back.
 - **↗** opens it in HEY. A setting picks the HEY app, the terminal app or the browser.
 
-Under the thread are Reply, Forward, Set Aside, Reply Later and More… (the full menu, docked under
-the thread so the email stays in view).
+Under the thread are Reply, Forward, Set Aside, Reply Later and More…, which opens the full menu
+in its own panel under the thread, so the email stays in view. Its **×** (or Esc) closes it.
 
 ### The row menu
 
-Every tab's menu has Open in, Move to, Bubble up, your workflows and collections, Copy share link,
-Rename…, Add note…, Ignore, Spam and Trash. Opened from the list, it sits at the bottom of the panel
-with that email in view above, and the three most-used actions for that tab are big buttons at its
-top, such as Reply, Forward and Mark seen in New. **←** at its top right (or Esc) goes back.
+Every tab's menu has Open in; Move to (the other boxes, then Seen, Spam and Trash); Bubble up; your
+workflows and collections (the settings choose which); and Copy share link, Rename… and Add note….
+Ignore is the `I` key. Opened from the list, the menu sits at the bottom of the panel with that email
+in view above, and the three most-used actions for that tab are big buttons at its top, such as
+Reply, Forward and Mark seen in New. **×** at its top right (or Esc) closes it.
 
 Reply and Forward open a small typing box. A reply shows who it will go to before you send it, and
 Forward suggests your contacts as you type. A sent reply or forward waits 10 seconds, so **Undo**
@@ -205,6 +206,7 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | Search after a pause of | `searchDelayMs` | 600, 300, 1000 or 1500 ms |
 | Keep a search for next time | `searchKeepMinutes` | 5 minutes, 0 (start empty), 30, -1 (always) |
 | Tabs | `hiddenTabs` | which of Set Aside, Reply Later, Bubble Up, The Feed, Paper Trail and Screener to hide |
+| In the More… menu | `hiddenMenuWorkflows`, `hiddenMenuCollections` | workflow and collection names to leave out of the row menu |
 | Also count as me | `meAlso` | extra addresses for `from:me` and `to:me`, separated by commas |
 
 ## Live updates and notifications

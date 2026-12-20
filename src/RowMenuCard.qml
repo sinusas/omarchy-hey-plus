@@ -29,8 +29,11 @@ FocusScope {
   property string returnTo: ""
   property string menuFrom: ""
   readonly property bool active: mode !== ""
-  // More… from the reader: the thread stays in view, the menu docked under it.
+  // More… from the reader: the thread stays in view, the menu its own panel docked under it.
   readonly property bool menuOverReader: mode === "menu" && menuFrom === "read"
+  // Workflows and collections left out of the menu, by name (the panel's settings):
+  // { workflows: [...], collections: [...] }.
+  property var hiddenMenuItems: ({ workflows: [], collections: [] })
   // The typing box is showing (what it holds is not to be replaced).
   readonly property bool composing: active && mode !== "menu" && mode !== "read" && mode !== "date"
   property int cursorEntry: -1
@@ -47,7 +50,7 @@ FocusScope {
     : tab === "bubble" ? " · Bubble Up" : tab === "feed" ? " · The Feed" : tab === "trail" ? " · Paper Trail"
     : tab === "screener" ? " · Screener" : tab === "search" ? " · search result" : ""
   readonly property var lookups: actions && item ? actions.lookupsFor(item.accountId) : ({ collections: [], workflows: [] })
-  readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read") : []
+  readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read", hiddenMenuItems) : []
 
   // "open" choices: the panel closes first (Panel.openThenClose).
   signal openRequested(var item, string via)
@@ -264,8 +267,10 @@ FocusScope {
   Rectangle {
     id: card
     anchors.fill: parent
+    // The docked menu's own panel: padding, its title strip, and the gap under that.
+    readonly property real menuPanelChrome: Style.space(8) * 2 + menuClose.implicitHeight + Style.space(4)
     implicitHeight: header.implicitHeight + Style.space(10) + (root.menuOverReader
-      ? reader.implicitHeight + Style.space(12) + menuColumn.implicitHeight
+      ? reader.implicitHeight + Style.space(12) + menuPanelChrome + menuColumn.implicitHeight
       : root.mode === "menu" ? menuColumn.implicitHeight
       : root.mode === "read" ? reader.implicitHeight
       : root.mode === "date" ? datePicker.implicitHeight : composer.implicitHeight) + Style.space(20)
@@ -317,7 +322,7 @@ FocusScope {
     // The reader's ways back to the list: as it was, seen (or unseen, or popped), bubbled.
     Row {
       id: readerTools
-      visible: root.mode === "read"
+      visible: root.mode === "read" || root.menuOverReader
       anchors.right: parent.right
       anchors.top: parent.top
       anchors.margins: Style.space(10)
@@ -365,18 +370,19 @@ FocusScope {
       }
     }
 
-    // The menu's, the date picker's and the typing box's way back (as Esc): to the email or
-    // the menu it came from, else to the list. The reader has its own, with its tools.
+    // The menu from the list: × closes it. The date picker's and the typing box's way back
+    // (as Esc): to the email or the menu it came from, else to the list. The reader has its
+    // own, with its tools; the menu docked under it has its own × (menuClose).
     Button {
       id: backButton
-      visible: root.active && root.mode !== "read"
+      visible: root.active && root.mode !== "read" && !root.menuOverReader
       anchors.right: parent.right
       anchors.top: parent.top
       anchors.margins: Style.space(10)
-      iconText: "\u{F004D}"
+      iconText: root.mode === "menu" ? "\u{F0156}" : "\u{F004D}"
       tooltipText: {
-        var to = root.mode === "menu" ? root.menuFrom : root.returnTo
-        return (to === "read" ? "Back to the email" : to === "menu" ? "Back to the menu" : "Back to the list") + " (Esc)"
+        if (root.mode === "menu") return "Close (Esc)"
+        return (root.returnTo === "read" ? "Back to the email" : root.returnTo === "menu" ? "Back to the menu" : "Back to the list") + " (Esc)"
       }
       foreground: root.foreground
       background: "transparent"
@@ -390,15 +396,50 @@ FocusScope {
       onClicked: root.back()
     }
 
-    // The line between the thread and the menu docked under it.
+    // More… from the reader: its own panel under the thread, with a title and × (as Esc,
+    // back to the email). The menu (menuFlick) sits inside it.
     Rectangle {
+      id: menuPanel
       visible: root.menuOverReader
       anchors.left: parent.left
       anchors.right: parent.right
-      anchors.bottom: menuFlick.top
-      anchors.bottomMargin: Style.space(5)
-      height: Math.max(1, Style.normalBorderWidth)
-      color: Qt.alpha(root.foreground, 0.28)
+      anchors.bottom: parent.bottom
+      anchors.margins: Style.space(10)
+      height: menuFlick.height + card.menuPanelChrome
+      color: "transparent"
+      border.color: Qt.alpha(root.foreground, 0.28)
+      border.width: Math.max(1, Style.normalBorderWidth)
+      radius: Style.cornerRadius
+
+      Text {
+        anchors.left: parent.left
+        anchors.verticalCenter: menuClose.verticalCenter
+        anchors.leftMargin: Style.space(8)
+        text: "MORE"
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
+      }
+
+      Button {
+        id: menuClose
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Style.space(8)
+        iconText: "\u{F0156}"
+        tooltipText: "Close (Esc)"
+        foreground: root.foreground
+        background: "transparent"
+        accent: root.accent
+        bordered: true
+        fontFamily: root.fontFamily
+        fontSize: Style.font.caption
+        iconSize: Style.font.body
+        horizontalPadding: Style.space(6)
+        verticalPadding: Style.space(1)
+        onClicked: root.back()
+      }
     }
 
     Flickable {
@@ -407,11 +448,14 @@ FocusScope {
       anchors.left: parent.left
       anchors.right: parent.right
       // From the bottom up, sized here rather than anchored under the header (an anchor
-      // switched off at run time left the height stuck at full): under the thread it takes
-      // at most half the card and scrolls; else everything under the header.
+      // switched off at run time left the height stuck at full). Under the thread, inside its
+      // panel: as tall as it needs, leaving the thread at least a few lines; else everything
+      // under the header. It scrolls only past that.
       anchors.bottom: parent.bottom
-      anchors.margins: Style.space(10)
-      height: root.menuOverReader ? Math.min(menuColumn.implicitHeight, Math.round(card.height * 0.5))
+      anchors.margins: root.menuOverReader ? Style.space(18) : Style.space(10)
+      height: root.menuOverReader
+        ? Math.min(menuColumn.implicitHeight, Math.max(Style.space(80), card.height - (header.y + header.height)
+            - Style.space(8) - Style.space(150) - Style.space(12) - card.menuPanelChrome - Style.space(10)))
         : Math.max(0, card.height - (header.y + header.height + Style.space(6)) - Style.space(10))
       contentWidth: width
       contentHeight: menuColumn.implicitHeight
@@ -615,7 +659,7 @@ FocusScope {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.top: header.bottom
-      anchors.bottom: root.menuOverReader ? menuFlick.top : parent.bottom
+      anchors.bottom: root.menuOverReader ? menuPanel.top : parent.bottom
       anchors.bottomMargin: root.menuOverReader ? Style.space(12) : Style.space(10)
       anchors.margins: Style.space(10)
       anchors.topMargin: Style.space(8)

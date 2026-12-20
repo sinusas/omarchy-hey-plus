@@ -29,12 +29,12 @@ test("the Imbox menu offers reply first and every box but the Imbox", () => {
   const menu = labels(RowMenu.menuEntries(item(), "unread", lookups))
   assert.equal(menu[0], "Reply… | Forward… | Mark seen")
   assert.equal(RowMenu.menuEntries(item(), "unread", lookups)[0].big, true)
-  assert.ok(menu.includes("Set Aside | Reply Later | The Feed | Paper Trail"))
+  assert.ok(menu.includes("Set Aside | Reply Later | The Feed | Paper Trail | Seen | Spam | Trash"))
   assert.ok(menu.includes("Tomorrow | Weekend | Next week | Pick a date…"))
   assert.ok(menu.includes("Action: Acknowledge | Close"))
   assert.ok(menu.includes("Road Trips | School | New…"))
   assert.ok(menu.includes("Copy share link | Rename… | Add note…"))
-  assert.ok(menu.includes("Ignore | Spam | Trash"))
+  assert.ok(!menu.some(line => line.includes("Ignore")))
   assert.equal(labels(RowMenu.menuEntries(item({ unread: false }), "previous", lookups))[0], "Reply… | Forward… | Mark unseen")
 })
 
@@ -42,11 +42,11 @@ test("each kept box leads with its own way out", () => {
   const aside = labels(RowMenu.menuEntries(item(), "aside", lookups))
   assert.equal(aside[0], "Done | Reply… | Forward…")
   assert.equal(RowMenu.menuEntries(item(), "aside", lookups)[0].chips[0].tip, "Remove from Set Aside")
-  assert.ok(aside.includes("Reply Later | The Feed | Paper Trail"))
+  assert.ok(aside.includes("Reply Later | The Feed | Paper Trail | Seen | Spam | Trash"))
   assert.ok(!aside.includes("Mark seen"))
   const later = labels(RowMenu.menuEntries(item(), "later", lookups))
   assert.equal(later[0], "Reply… | Done | Forward…")
-  assert.ok(later.includes("Set Aside | The Feed | Paper Trail"))
+  assert.ok(later.includes("Set Aside | The Feed | Paper Trail | Seen | Spam | Trash"))
   const bubble = labels(RowMenu.menuEntries(item(), "bubble", lookups))
   assert.equal(bubble[0], "Pop | Date… | Reply… | Forward…")
   assert.ok(!bubble.includes("# Bubble up"))
@@ -371,4 +371,24 @@ test("the Screener reader screens a sender in to a box or out", () => {
   const out = RowMenu.actionPlan({ kind: "screenOut" }, sender, "screener")
   assert.deepEqual(out.commands, [["hey", "screener", "deny", "2138"]])
   assert.equal(out.done, "Screened out: Dana")
+})
+
+test("Move to ends with seen (or unseen), spam and trash, those two marked danger", () => {
+  const moves = RowMenu.menuEntries(item({ unread: false }), "previous", {}).find(e => e.section === "move" && e.chips)
+  assert.deepEqual(moves.chips.slice(-3).map(c => c.label), ["Unseen", "Spam", "Trash"])
+  assert.deepEqual(moves.chips.slice(-3).map(c => c.danger === true), [false, true, true])
+  assert.deepEqual(moves.chips[moves.chips.length - 3].action, { kind: "unseen" })
+})
+
+test("the settings leave workflows and collections out of the menu, a whole section when all are", () => {
+  const all = labels(RowMenu.menuEntries(item(), "unread", lookups))
+  assert.ok(all.includes("# Workflow"))
+  const none = labels(RowMenu.menuEntries(item(), "unread", lookups, false,
+    { workflows: ["Action"], collections: ["Road Trips", "School"] }))
+  assert.ok(!none.includes("# Workflow"))
+  assert.ok(!none.includes("# Collection"))
+  const some = labels(RowMenu.menuEntries(item(), "unread", lookups, false, { collections: ["School"] }))
+  assert.ok(some.includes("Road Trips | New…"))
+  // No collections at all: New… still offers the first.
+  assert.ok(labels(RowMenu.menuEntries(item(), "unread", {})).includes("New…"))
 })

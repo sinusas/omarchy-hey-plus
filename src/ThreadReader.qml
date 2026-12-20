@@ -34,6 +34,8 @@ Item {
   property var openState: ({})
   property var historyShown: ({})
   property bool _scrollToNewest: false
+  // False while the row menu sits under the thread (More…): the menu takes their place.
+  property bool showButtons: true
   // The link under the pointer, shown at the bottom as a browser does: where a click goes.
   property string hoveredUrl: ""
   property int _request: 0
@@ -43,7 +45,8 @@ Item {
   // Keys pressed while a message's text has the focus (it keeps Ctrl+C and Ctrl+A).
   signal keyForwarded(var event)
 
-  implicitHeight: Math.min(maxHeight, Math.max(Style.space(120), flick.contentHeight) + footer.implicitHeight + Style.space(8))
+  implicitHeight: Math.min(maxHeight, Math.max(Style.space(120), flick.contentHeight)
+    + (showButtons ? footer.implicitHeight + Style.space(8) : 0))
 
   function start(target) {
     var same = item && target && String(item.topicId) === String(target.topicId)
@@ -147,7 +150,7 @@ Item {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.top: parent.top
-    anchors.bottom: footer.top
+    anchors.bottom: root.showButtons ? footer.top : parent.bottom
     anchors.bottomMargin: Style.space(6)
     contentWidth: width
     contentHeight: messageColumn.implicitHeight
@@ -363,6 +366,7 @@ Item {
 
   Column {
     id: footer
+    visible: root.showButtons
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.bottom: parent.bottom
@@ -373,7 +377,7 @@ Item {
       spacing: Style.space(4)
 
       Repeater {
-        model: RowMenu.readerButtons(root.tab, root.item)
+        model: RowMenu.readerButtons(root.tab)
 
         Button {
           required property var modelData

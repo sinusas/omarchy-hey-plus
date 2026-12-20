@@ -406,6 +406,24 @@ Panel {
     rowCard.openReader(item, stateFilter)
   }
 
+  // The menu from the list sits at the bottom of the panel: the list scrolls so the email
+  // it is for stays in view above it.
+  readonly property bool menuFromList: rowCard.mode === "menu" && rowCard.menuFrom !== "read"
+
+  function keepSelectionAboveCard() {
+    if (!menuFromList || !notificationColumn || !panelFlick) return
+    if (selectedIndex < 0 || selectedIndex >= notificationColumn.children.length) return
+    var wrapper = notificationColumn.children[selectedIndex]
+    if (!wrapper) return
+    var margin = Style.space(8)
+    var rowTop = wrapper.mapToItem(panelFlick, 0, 0).y
+    var rowBottom = rowTop + wrapper.height
+    var cardTop = rowCard.mapToItem(panelFlick, 0, 0).y
+    var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
+    if (rowBottom > cardTop - margin) panelFlick.contentY = Math.min(maxY, panelFlick.contentY + rowBottom - cardTop + margin)
+    else if (rowTop < margin) panelFlick.contentY = Math.max(0, panelFlick.contentY + rowTop - margin)
+  }
+
   function scrollSelectionIntoView() {
     if (!notificationColumn || selectedIndex < 0 || selectedIndex >= notificationColumn.children.length) return
     var wrapper = notificationColumn.children[selectedIndex]
@@ -1446,10 +1464,14 @@ Panel {
 
       RowMenuCard {
         id: rowCard
+        // Under the header; the menu from the list at the bottom, the list above it in view.
+        readonly property real topY: fixedContent.y + fixedContent.height + Style.space(8)
         x: 0
-        y: fixedContent.y + fixedContent.height + Style.space(8)
+        y: root.menuFromList ? Math.max(topY, parent.height - height) : topY
         width: parent.width
-        height: Math.max(0, Math.min(implicitHeight, parent.height - y))
+        height: Math.max(0, Math.min(implicitHeight, parent.height - topY))
+        onYChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
+        onModeChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         actions: service.actions
         openButtonAction: service.openButtonAction
         foreground: root.foreground

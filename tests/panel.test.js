@@ -42,3 +42,8 @@ test("a send that comes back waits for the typing box to be free", () => {
   assert.match(panel, /function onSendCancelled\(send\)\s*{\s*Qt\.callLater\(root\.showReturnedSend\)/)
   assert.match(panel, /onComposingChanged:\s*if \(!composing\) Qt\.callLater\(root\.showReturnedSend\)/)
 })
+
+test("the menu from the list sits at the bottom with its email in view above", () => {
+  assert.match(panel, /y:\s*root\.menuFromList \? Math\.max\(topY, parent\.height - height\) : topY/)
+  assert.match(panel, /onModeChanged:\s*if \(root\.menuFromList\) Qt\.callLater\(root\.keepSelectionAboveCard\)/)
+})

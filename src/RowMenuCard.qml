@@ -29,6 +29,8 @@ FocusScope {
   property string returnTo: ""
   property string menuFrom: ""
   readonly property bool active: mode !== ""
+  // More… from the reader: the thread stays in view, the menu docked under it.
+  readonly property bool menuOverReader: mode === "menu" && menuFrom === "read"
   // The typing box is showing (what it holds is not to be replaced).
   readonly property bool composing: active && mode !== "menu" && mode !== "read" && mode !== "date"
   property int cursorEntry: -1
@@ -236,7 +238,11 @@ FocusScope {
 
   Keys.onPressed: function(event) {
     if (mode === "read") { readerKey(event); return }
-    if (mode !== "menu") return
+    if (mode === "menu") menuKey(event)
+  }
+
+  // The menu's keys (also when the thread above it has the focus).
+  function menuKey(event) {
     var text = event.text
     var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
     if (event.key === Qt.Key_Escape || text === "m" || event.key === Qt.Key_Menu) { back(); event.accepted = true; return }
@@ -258,8 +264,9 @@ FocusScope {
   Rectangle {
     id: card
     anchors.fill: parent
-    implicitHeight: header.implicitHeight + Style.space(10) + (root.mode === "menu"
-      ? menuColumn.implicitHeight
+    implicitHeight: header.implicitHeight + Style.space(10) + (root.menuOverReader
+      ? reader.implicitHeight + Style.space(12) + menuColumn.implicitHeight
+      : root.mode === "menu" ? menuColumn.implicitHeight
       : root.mode === "read" ? reader.implicitHeight
       : root.mode === "date" ? datePicker.implicitHeight : composer.implicitHeight) + Style.space(20)
     color: Commons.Color.popups.background
@@ -383,12 +390,25 @@ FocusScope {
       onClicked: root.back()
     }
 
+    // The line between the thread and the menu docked under it.
+    Rectangle {
+      visible: root.menuOverReader
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: menuFlick.top
+      anchors.bottomMargin: Style.space(5)
+      height: Math.max(1, Style.normalBorderWidth)
+      color: Qt.alpha(root.foreground, 0.28)
+    }
+
     Flickable {
       id: menuFlick
       visible: root.mode === "menu"
       anchors.left: parent.left
       anchors.right: parent.right
-      anchors.top: header.bottom
+      // Under the thread, it takes at most half the card and scrolls.
+      anchors.top: root.menuOverReader ? undefined : header.bottom
+      height: Math.min(menuColumn.implicitHeight, Math.round(card.height * 0.5))
       anchors.bottom: parent.bottom
       anchors.margins: Style.space(10)
       anchors.topMargin: Style.space(6)
@@ -589,11 +609,13 @@ FocusScope {
 
     ThreadReader {
       id: reader
-      visible: root.mode === "read"
+      visible: root.mode === "read" || root.menuOverReader
+      showButtons: root.mode === "read"
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.top: header.bottom
-      anchors.bottom: parent.bottom
+      anchors.bottom: root.menuOverReader ? menuFlick.top : parent.bottom
+      anchors.bottomMargin: root.menuOverReader ? Style.space(12) : Style.space(10)
       anchors.margins: Style.space(10)
       anchors.topMargin: Style.space(8)
       maxHeight: root.readerMaxHeight
@@ -607,7 +629,7 @@ FocusScope {
       fontFamily: root.fontFamily
       onLinkRequested: function(url) { root.linkRequested(url) }
       onActionRequested: function(action) { root.choose(action) }
-      onKeyForwarded: function(event) { root.readerKey(event) }
+      onKeyForwarded: function(event) { if (root.mode === "menu") root.menuKey(event); else root.readerKey(event) }
     }
 
     RowComposer {

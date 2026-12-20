@@ -35,3 +35,10 @@ test("missing CLI state hides header actions", () => {
   assert.match(panel, /id:\s*settingsButton\s*visible:\s*!root\.missingCli/)
   assert.match(panel, /id:\s*refreshButton\s*visible:\s*!root\.missingCli/)
 })
+
+test("a send that comes back waits for the typing box to be free", () => {
+  assert.doesNotMatch(panel, /returnedSend\b/)
+  assert.match(panel, /function showReturnedSend\(\)\s*{\s*if \(!root\.opened \|\| rowCard\.composing\) return\s*var send = service\.actions\.takeReturnedSend\(\)/)
+  assert.match(panel, /function onSendCancelled\(send\)\s*{\s*Qt\.callLater\(root\.showReturnedSend\)/)
+  assert.match(panel, /onComposingChanged:\s*if \(!composing\) Qt\.callLater\(root\.showReturnedSend\)/)
+})

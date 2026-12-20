@@ -34,6 +34,8 @@ Item {
   property var openState: ({})
   property var historyShown: ({})
   property bool _scrollToNewest: false
+  // The link under the pointer, shown at the bottom as a browser does: where a click goes.
+  property string hoveredUrl: ""
   property int _request: 0
 
   signal linkRequested(string url)
@@ -46,6 +48,7 @@ Item {
   function start(target) {
     var same = item && target && String(item.topicId) === String(target.topicId)
     item = target
+    hoveredUrl = ""
     if (!same) {
       openState = ({})
       historyShown = ({})
@@ -267,6 +270,7 @@ Item {
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
             onLinkActivated: function(link) { root.linkRequested(link) }
+            onLinkHovered: function(link) { root.hoveredUrl = link }
             Keys.onPressed: function(event) {
               var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
               if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_A)) return
@@ -276,6 +280,7 @@ Item {
 
             HoverHandler {
               cursorShape: bodyText.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor
+              onHoveredChanged: if (!hovered) root.hoveredUrl = ""
             }
           }
 
@@ -308,17 +313,51 @@ Item {
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             onLinkActivated: function(link) { root.linkRequested(link) }
+            onLinkHovered: function(link) { root.hoveredUrl = link }
             Keys.onPressed: function(event) {
               var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
               if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_A)) return
               root.keyForwarded(event)
               event.accepted = true
             }
+
+            HoverHandler {
+              cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor
+              onHoveredChanged: if (!hovered) root.hoveredUrl = ""
+            }
           }
 
           Item { width: 1; height: Style.space(2) }
         }
       }
+    }
+  }
+
+  Rectangle {
+    id: linkPreview
+    visible: root.hoveredUrl !== ""
+    anchors.left: flick.left
+    anchors.bottom: flick.bottom
+    width: Math.min(flick.width, linkPreviewText.implicitWidth + Style.space(12))
+    height: linkPreviewText.implicitHeight + Style.space(4)
+    radius: Style.space(4)
+    color: Commons.Color.popups.background
+    border.color: Qt.alpha(root.foreground, 0.28)
+    border.width: Math.max(1, Style.normalBorderWidth)
+
+    Text {
+      id: linkPreviewText
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: Style.space(6)
+      anchors.rightMargin: Style.space(6)
+      text: root.hoveredUrl
+      textFormat: Text.PlainText
+      color: root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.caption
+      elide: Text.ElideMiddle
     }
   }
 

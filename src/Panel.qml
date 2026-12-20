@@ -202,7 +202,6 @@ Panel {
 
   property double spamArmedAt: 0
   // A reply or forward that came back (undone, or HEY refused it) while the panel was closed.
-  property var returnedSend: null
 
   function rowKey(action) {
     if (!action) return false
@@ -451,11 +450,7 @@ Panel {
       if (root.stateFilter === "search" && searchField.text === "") searchField.forceActiveFocus()
       else keyCatcher.forceActiveFocus()
     })
-    if (returnedSend !== null) {
-      var send = returnedSend
-      returnedSend = null
-      Qt.callLater(function() { rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false) })
-    }
+    Qt.callLater(root.showReturnedSend)
   }
 
   onFilteredNotificationsChanged: ensureSelection()
@@ -580,13 +575,18 @@ Panel {
   }
 
   // A reply or forward taken back (or refused by HEY) goes back in the box, text
-  // and all; with the panel closed it waits for the panel to open.
+  // and all, one at a time, oldest first (RowActions.returnedSends). It waits for the
+  // panel to open, and never takes the place of a box in use: it comes when that one
+  // is sent or put away.
+  function showReturnedSend() {
+    if (!root.opened || rowCard.composing) return
+    var send = service.actions.takeReturnedSend()
+    if (send) rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
+  }
+
   Connections {
     target: service.actions
-    function onSendCancelled(send) {
-      if (root.opened) rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
-      else root.returnedSend = send
-    }
+    function onSendCancelled(send) { Qt.callLater(root.showReturnedSend) }
   }
 
   IpcHandler {
@@ -1466,6 +1466,7 @@ Panel {
         }
         onLinkRequested: function(url) { root.openThenClose(function() { Qt.openUrlExternally(url) }) }
         onClosed: keyCatcher.forceActiveFocus()
+        onComposingChanged: if (!composing) Qt.callLater(root.showReturnedSend)
       }
 
       ColumnLayout {

@@ -15,7 +15,6 @@ var boxLabels = { imbox: "Imbox", asidebox: "Set Aside", laterbox: "Reply Later"
 var moveTargets = ["imbox", "asidebox", "laterbox", "feedbox", "trailbox"]
 
 var bubbleChoices = [
-  { when: "now", label: "Now", status: "Bubbled up" },
   { when: "tomorrow", label: "Tomorrow", status: "Bubbles up tomorrow" },
   { when: "weekend", label: "Weekend", status: "Bubbles up Saturday" },
   { when: "next-week", label: "Next week", status: "Bubbles up Monday" }
@@ -139,9 +138,9 @@ function menuEntries(item, tab, lookups) {
   }
   entries.push({ big: true, chips: top })
 
+  // Out of the panel: the menu is already in it (Enter on a row reads it here).
   entries.push({ heading: "Open in" })
   entries.push({ chips: [
-    { label: "Panel", hint: "↵", action: { kind: "read" } },
     { label: "HEY app", hint: "O", action: { kind: "open", via: "app" } },
     { label: "Terminal", hint: "T", action: { kind: "open", via: "tui" } },
     { label: "Browser", hint: "⇧O", action: { kind: "open", via: "browser" } }
@@ -289,7 +288,6 @@ function restoreSteps(item, tab) {
 }
 
 function bubbleFlag(when) {
-  if (when === "now") return ["--now"]
   if (when === "tomorrow") return ["--tomorrow"]
   if (when === "weekend") return ["--weekend"]
   if (when === "next-week") return ["--next-week"]
@@ -357,8 +355,7 @@ function actionPlan(action, item, tab, extra) {
     if (tabBox(tab) !== "imbox") undoBubble.push(hey(["move", id, "--to=" + tabBox(tab)]))
     return { running: "Bubbling up…", done: bubbleStatus(action.when),
       commands: [hey(["bubble", "up", id].concat(flag))],
-      undo: { done: "Bubble cancelled", commands: undoBubble.concat(unseenIfUnread(item)) },
-      drop: action.when === "now" && tab !== "unread" && tab !== "previous" }
+      undo: { done: "Bubble cancelled", commands: undoBubble.concat(unseenIfUnread(item)) } }
   case "pop":
     return { running: "Popping the bubble…", done: "Bubble popped", commands: [hey(["bubble", "pop", id])],
       undo: { done: "Bubbled up again", commands: [hey(["bubble", "up", id, "--now"])] }, drop: tab === "bubble" }

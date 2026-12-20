@@ -11,7 +11,7 @@ const item = (extra = {}) => Object.assign({
 }, extra)
 
 const lookups = {
-  collections: [{ id: "501", name: "Camper Trips" }, { id: "5", name: "School" }],
+  collections: [{ id: "501", name: "Road Trips" }, { id: "5", name: "School" }],
   workflows: [{ id: "601", name: "Action", stages: [{ id: "1", name: "Acknowledge" }, { id: "2", name: "Close" }] }]
 }
 
@@ -30,9 +30,9 @@ test("the Imbox menu offers reply first and every box but the Imbox", () => {
   assert.equal(menu[0], "Reply… | Forward… | Mark seen")
   assert.equal(RowMenu.menuEntries(item(), "unread", lookups)[0].big, true)
   assert.ok(menu.includes("Set Aside | Reply Later | The Feed | Paper Trail"))
-  assert.ok(menu.includes("Now | Tomorrow | Weekend | Next week | Pick a date…"))
+  assert.ok(menu.includes("Tomorrow | Weekend | Next week | Pick a date…"))
   assert.ok(menu.includes("Action: Acknowledge | Close"))
-  assert.ok(menu.includes("Camper Trips | School | New…"))
+  assert.ok(menu.includes("Road Trips | School | New…"))
   assert.ok(menu.includes("Copy share link | Rename… | Add note…"))
   assert.ok(menu.includes("Ignore | Spam | Trash"))
   assert.equal(labels(RowMenu.menuEntries(item({ unread: false }), "previous", lookups))[0], "Reply… | Forward… | Mark unseen")
@@ -55,7 +55,7 @@ test("each kept box leads with its own way out", () => {
 test("collections and workflow stages the thread is in are checked, and can be undone", () => {
   const inBoth = item({ collections: [{ id: "501" }], workflows: [{ id: "601", stageId: "2" }] })
   const menu = labels(RowMenu.menuEntries(inBoth, "unread", lookups))
-  assert.ok(menu.includes("✓Camper Trips | School | New…"))
+  assert.ok(menu.includes("✓Road Trips | School | New…"))
   assert.ok(menu.includes("Action: Acknowledge | ✓Close | Remove"))
   assert.deepEqual(RowMenu.menuEntries(null, "unread", lookups), [])
   assert.ok(labels(RowMenu.menuEntries(item(), "unread", {})).includes("New…"))
@@ -117,7 +117,7 @@ test("seen, bubble, pop, ignore, spam and trash plans", () => {
   assert.deepEqual(bubble.commands, [["hey", "bubble", "up", "7", "--on=2027-06-20"]])
   assert.deepEqual(bubble.undo.commands, [["hey", "bubble", "pop", "7"], ["hey", "move", "7", "--to=asidebox"]])
   assert.equal(bubble.done, "Bubbles up Sun, Jun 20")
-  for (const when of ["now", "tomorrow", "weekend", "next-week"]) {
+  for (const when of ["tomorrow", "weekend", "next-week"]) {
     assert.ok(RowMenu.actionPlan({ kind: "bubble", when }, item(), "unread").commands[0].length === 5)
   }
   assert.equal(RowMenu.actionPlan({ kind: "bubble", when: "someday" }, item(), "unread"), null)
@@ -147,10 +147,10 @@ test("workflow, collection, rename and note plans use the thread", () => {
   assert.equal(RowMenu.actionPlan({ kind: "workflow", workflowId: "", stageId: "1" }, item(), "unread"), null)
   assert.equal(RowMenu.actionPlan({ kind: "workflowRemove", workflowId: "1" }, item({ topicId: "" }), "unread"), null)
 
-  const inCamper = RowMenu.actionPlan({ kind: "collectionAdd", collectionId: "501", collectionName: "Camper Trips" }, item(), "unread")
-  assert.deepEqual(inCamper.commands, [["hey", "collection", "add", "70", "--to=501"]])
-  const outCamper = RowMenu.actionPlan({ kind: "collectionRemove", collectionId: "501", collectionName: "Camper Trips" }, item(), "unread")
-  assert.deepEqual(outCamper.undo.commands, [["hey", "collection", "add", "70", "--to=501"]])
+  const inTrip = RowMenu.actionPlan({ kind: "collectionAdd", collectionId: "501", collectionName: "Road Trips" }, item(), "unread")
+  assert.deepEqual(inTrip.commands, [["hey", "collection", "add", "70", "--to=501"]])
+  const outTrip = RowMenu.actionPlan({ kind: "collectionRemove", collectionId: "501", collectionName: "Road Trips" }, item(), "unread")
+  assert.deepEqual(outTrip.undo.commands, [["hey", "collection", "add", "70", "--to=501"]])
   assert.equal(RowMenu.actionPlan({ kind: "collectionAdd", collectionId: "1" }, item({ topicId: "" }), "unread"), null)
   assert.equal(RowMenu.actionPlan({ kind: "collectionRemove", collectionId: "1" }, item({ topicId: "" }), "unread"), null)
 
@@ -268,23 +268,32 @@ test("rows carry their thread, collections and workflows, whatever shape HEY use
   const Model = require("../src/Model.js")
   const parsed = Model.parseNotifications(JSON.stringify({ ok: true, data: { postings: [{
     id: 5, topic_id: 77, name: "Ferry", app_url: "https://app.hey.com/topics/77",
-    collections: [{ id: 501, name: "Camper Trips" }, null, { name: "no id" }],
+    collections: [{ id: 501, name: "Road Trips" }, null, { name: "no id" }],
     workflows: [{ workflow_id: 1, stage_id: 2 }, { workflow: { id: 3 }, stage: { id: 4 } },
       { id: 5, workflow_stage: { id: 6 } }, { id: 7, workflow_stage_id: 8 }, { id: 9, stage_id: null }, {}, null]
   }] } }), 10, [])
   const row = parsed.items[0]
   assert.equal(row.topicId, "77")
-  assert.deepEqual(row.collections, [{ id: "501", name: "Camper Trips" }])
+  assert.deepEqual(row.collections, [{ id: "501", name: "Road Trips" }])
   assert.deepEqual(row.workflows, [
     { id: "1", stageId: "2" }, { id: "3", stageId: "4" }, { id: "5", stageId: "6" }, { id: "7", stageId: "8" }, { id: "9", stageId: "" }
   ])
   assert.deepEqual(Model.postingWorkflows("nope"), [])
 })
 
-test("Enter reads in the panel; T opens the terminal app", () => {
+test("Open in leaves the panel; T opens the terminal app", () => {
   assert.deepEqual(RowMenu.shortcutFor("t"), { kind: "open", via: "tui" })
-  const open = RowMenu.menuEntries(item(), "unread", {}).find(e => e.chips && e.chips.some(c => c.action.kind === "read"))
-  assert.deepEqual(open.chips.map(c => c.label), ["Panel", "HEY app", "Terminal", "Browser"])
+  const entries = RowMenu.menuEntries(item(), "unread", {})
+  const open = entries[entries.findIndex(e => e.heading === "Open in") + 1]
+  assert.deepEqual(open.chips.map(c => c.label), ["HEY app", "Terminal", "Browser"])
+  assert.ok(!entries.some(e => e.chips && e.chips.some(c => c.action.kind === "read")))
+})
+
+test("Bubble up offers days, not now", () => {
+  const entries = RowMenu.menuEntries(item(), "unread", {})
+  const bubble = entries[entries.findIndex(e => e.heading === "Bubble up") + 1]
+  assert.deepEqual(bubble.chips.map(c => c.label), ["Tomorrow", "Weekend", "Next week", "Pick a date…"])
+  assert.equal(RowMenu.actionPlan({ kind: "bubble", when: "now" }, item(), "unread"), null)
 })
 
 test("The Feed and Paper Trail tabs move from, and undo back to, their own box", () => {

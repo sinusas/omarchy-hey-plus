@@ -313,13 +313,32 @@ Item {
   }
 
   // A signed-out CLI, wherever a request found that out: nothing to read,
-  // and nothing to watch with — the watch would only exit the same way.
+  // and nothing to watch with — the watch would only exit the same way. Everything read
+  // for the person who was signed in goes, so none of it shows for whoever signs in next.
+  // (Accounts stay until the next read replaces them; sends waiting keep their text.)
   function signedOut() {
     authenticated = false
-    notifications = []
-    screenerCount = 0
     refreshing = false
     stopWatch()
+    notifications = []
+    laterNotifications = []
+    asideNotifications = []
+    bubbleNotifications = []
+    feedNotifications = null
+    trailNotifications = null
+    screenerItems = null
+    screenerCount = 0
+    _searchRequest++
+    searchItems = null
+    searching = false
+    searchNote = ""
+    _myAddresses = null
+    _myAddressesAt = 0
+    _glanceAtMs = 0
+    glanceRetry.stop()
+    _glanceRetried = ({})
+    _glanceRetryBoxes = []
+    rowActions.forgetAccountData()
   }
 
   function startWatch(resumeRateLimited) {
@@ -459,7 +478,7 @@ Item {
     var failure = Model.parseFailure("", stderr)
     if (Model.isAuthError(failure.code)) {
       // Signed out: the next probe that says otherwise starts the watch again.
-      authenticated = false
+      signedOut()
       return
     }
     if (Model.cliTooOld("", stderr)) {
@@ -535,11 +554,22 @@ Item {
     runNextRead()
   }
 
+  // A box whose read failed is tried again once, on its own: { feedbox: true } once its
+  // retry is spent, until it is read well again. One box failing for good can't keep the
+  // other, or itself, asking every five seconds.
+  property var _glanceRetried: ({})
+  property var _glanceRetryBoxes: []
+
+  property int glanceRetryMs: 5000
+
   Timer {
     id: glanceRetry
-    property bool used: false
-    interval: 5000
-    onTriggered: root.readGlance(0)
+    interval: root.glanceRetryMs
+    onTriggered: {
+      var boxes = root._glanceRetryBoxes
+      root._glanceRetryBoxes = []
+      if (root.active && root.authenticated) root.readGlanceBoxes(boxes)
+    }
   }
 
   // The row menu's actions (RowActions.qml), and what they ask of the service:
@@ -576,21 +606,33 @@ Item {
     var age = minAgeMs === undefined ? 120000 : minAgeMs
     if (!active || !authenticated || Date.now() - _glanceAtMs < age) return
     _glanceAtMs = Date.now()
-    var boxes = ["feedbox", "trailbox"]
+    readGlanceBoxes(["feedbox", "trailbox"])
+  }
+
+  function readGlanceBoxes(boxes) {
     boxes.forEach(function(box) {
-      rowActions.call(["hey", "box", "view", box, "--limit", "50", "--account=all"], "", function(exitCode, stdout) {
+      rowActions.call(["hey", "box", "view", box, "--limit", "50", "--account=all"], "", rowActions.stillCurrent(function(exitCode, stdout) {
         var parsed = exitCode === 0 ? Model.parseNotifications(stdout, 50, root.accounts) : { ok: false }
+        var retried = {}
+        for (var key in root._glanceRetried) retried[key] = root._glanceRetried[key]
         if (!parsed.ok) {
-          // A failed read (HEY busy just after a restart, say) is tried again soon, once.
+          // A failed read (HEY busy just after a restart, say) is tried again soon, once,
+          // and at once the next time the panel asks.
           root._glanceAtMs = 0
-          if (!glanceRetry.used) { glanceRetry.used = true; glanceRetry.restart() }
+          if (retried[box] !== true) {
+            retried[box] = true
+            root._glanceRetried = retried
+            if (root._glanceRetryBoxes.indexOf(box) === -1) root._glanceRetryBoxes = root._glanceRetryBoxes.concat([box])
+            glanceRetry.restart()
+          }
           return
         }
-        glanceRetry.used = false
+        delete retried[box]
+        root._glanceRetried = retried
         var items = Model.sortNotifications(parsed.items)
         if (box === "feedbox") root.feedNotifications = items
         else root.trailNotifications = items
-      })
+      }))
     })
   }
 
@@ -615,7 +657,7 @@ Item {
   // count reads). The count follows the list.
   function readScreener() {
     if (!active || !authenticated) return
-    rowActions.call(["hey", "screener", "list"], "", function(exitCode, stdout) {
+    rowActions.call(["hey", "screener", "list"], "", rowActions.stillCurrent(function(exitCode, stdout) {
       var items = exitCode === 0 ? RowMenu.parseScreener(stdout) : null
       if (items === null) {
         if (root.screenerItems === null) root.screenerItems = []
@@ -623,7 +665,7 @@ Item {
       }
       root.screenerItems = items
       root.screenerCount = items.length
-    })
+    }))
   }
 
   // Search as typed (the panel waits for a pause). An answer to an older query is
@@ -651,14 +693,14 @@ Item {
 
   function readMyAddresses(done) {
     rowActions.call(["hey", "account", "list"], "", function(accountsExit, accountsOut) {
-      rowActions.call(["hey", "contact", "list", "--all"], "", function(contactsExit, contactsOut) {
+      rowActions.call(["hey", "contact", "list", "--all"], "", rowActions.stillCurrent(function(contactsExit, contactsOut) {
         var found = Search.myAddresses(accountsExit === 0 ? accountsOut : "", contactsExit === 0 ? contactsOut : "")
         if (found.length > 0) {
           root._myAddresses = found
           root._myAddressesAt = Date.now()
         } else if (root._myAddresses === null) root._myAddresses = []
         if (done) done()
-      })
+      }))
     })
   }
 

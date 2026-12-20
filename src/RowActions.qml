@@ -27,12 +27,24 @@ Item {
   // { label, plan, item, accountId } for the last change that can be undone.
   property var undo: null
   readonly property bool canUndo: undo !== null || pendingSend !== null
-  // { kind: "reply" | "forward", item, text, to }
-  property var pendingSend: null
+  // Replies and forwards still waiting, oldest first, each on its own clock:
+  // { kind: "reply" | "forward", item, text, to, dueAtMs }. A second one never cuts the
+  // first one's wait short. pendingSend is the newest, the one Z or UNDO takes back.
+  property var pendingSends: []
+  readonly property var pendingSend: pendingSends.length > 0 ? pendingSends[pendingSends.length - 1] : null
   property int sendCountdown: 0
   readonly property bool busy: _running || _queue.length > 0
+  // Replies and forwards taken back or refused by HEY, oldest first, for the panel to put
+  // back in the box one at a time (takeReturnedSend) when no box is in use.
+  property var returnedSends: []
+  // After a send's result is shown, the countdown of the ones still waiting keeps quiet
+  // this long, so the result can be read.
+  property double _countdownQuietUntilMs: 0
+  // Goes up when the signed-in person's data is forgotten: an answer asked for before
+  // that is dropped (stillCurrent), so it cannot fill the caches back in.
+  property int _dataGeneration: 0
 
-  // A reply or forward taken back: the panel puts its text back in the box.
+  // A reply or forward taken back or refused: it is in returnedSends for the panel.
   signal sendCancelled(var send)
 
   property var _queue: []
@@ -193,51 +205,85 @@ Item {
     if (String(item.topicId || "") === "") return false
     if (send.kind === "reply" && send.text.trim() === "") return false
     if (send.kind === "forward" && !RowMenu.plausibleAddress(send.to)) return false
-    if (pendingSend !== null) flushSend()
     clearUndo()
-    pendingSend = send
-    sendCountdown = Math.max(1, Math.round(sendDelayMs / 1000))
+    var waiting = { kind: send.kind, item: item, text: send.text, to: send.to, dueAtMs: Date.now() + sendDelayMs }
+    pendingSends = pendingSends.concat([waiting])
+    _countdownQuietUntilMs = 0
     showSendCountdown()
-    sendTimer.restart()
+    sendTimer.start()
     return true
   }
 
+  // The newest send's seconds left, in the status line (unless a result is showing).
   function showSendCountdown() {
-    if (pendingSend === null) return
-    service.holdActionStatus((pendingSend.kind === "reply" ? "Sending reply in " : "Forwarding in ") + sendCountdown + " s")
+    var send = pendingSend
+    if (send === null) return
+    sendCountdown = Math.max(1, Math.ceil((send.dueAtMs - Date.now()) / 1000))
+    if (Date.now() < _countdownQuietUntilMs) return
+    var more = pendingSends.length > 1 ? " (" + pendingSends.length + " waiting)" : ""
+    service.holdActionStatus((send.kind === "reply" ? "Sending reply in " : "Forwarding in ") + sendCountdown + " s" + more)
+  }
+
+  // Sends each one whose wait is over.
+  function tickSends() {
+    var now = Date.now()
+    var due = []
+    var waiting = []
+    for (var i = 0; i < pendingSends.length; i++) (pendingSends[i].dueAtMs <= now ? due : waiting).push(pendingSends[i])
+    if (due.length > 0) pendingSends = waiting
+    if (pendingSends.length === 0) sendTimer.stop()
+    for (var j = 0; j < due.length; j++) deliver(due[j])
+    showSendCountdown()
   }
 
   Timer {
     id: sendTimer
-    interval: 1000
+    interval: 250
     repeat: true
-    onTriggered: {
-      root.sendCountdown -= 1
-      if (root.sendCountdown <= 0) root.flushSend()
-      else root.showSendCountdown()
-    }
+    onTriggered: root.tickSends()
   }
 
+  // Z or UNDO: the newest send waiting is taken back; any older ones keep waiting.
   function cancelSend() {
-    if (pendingSend === null) return
     var send = pendingSend
-    sendTimer.stop()
-    pendingSend = null
+    if (send === null) return
+    pendingSends = pendingSends.slice(0, pendingSends.length - 1)
+    if (pendingSends.length === 0) sendTimer.stop()
     service.flashActionStatus(send.kind === "reply" ? "Reply not sent" : "Not forwarded")
+    _countdownQuietUntilMs = Date.now() + 2000
+    returnSend(send)
+  }
+
+  // Sends every one waiting now, without the rest of their wait.
+  function flushSend() {
+    var all = pendingSends
+    if (all.length === 0) return
+    pendingSends = []
+    sendTimer.stop()
+    for (var i = 0; i < all.length; i++) deliver(all[i])
+  }
+
+  function returnSend(send) {
+    returnedSends = returnedSends.concat([send])
     sendCancelled(send)
   }
 
-  function flushSend() {
-    if (pendingSend === null) return
-    var send = pendingSend
-    sendTimer.stop()
-    pendingSend = null
+  // The oldest send to put back in the box, or null.
+  function takeReturnedSend() {
+    if (returnedSends.length === 0) return null
+    var send = returnedSends[0]
+    returnedSends = returnedSends.slice(1)
+    return send
+  }
+
+  function deliver(send) {
     var command = send.kind === "reply"
       ? RowMenu.replyCommand(send.item.topicId, send.text)
       : RowMenu.forwardCommand(send.item.topicId, send.to, send.text)
     enqueue(function(next) {
       service.holdActionStatus(send.kind === "reply" ? "Sending reply…" : "Forwarding…")
       call(command, send.item.accountId, function(exitCode, stdout, stderr) {
+        root._countdownQuietUntilMs = Date.now() + 2000
         if (exitCode === 0) {
           service.flashActionStatus(send.kind === "reply" ? "Reply sent" : "Forwarded to " + send.to)
           service.settleAfterAction(false)
@@ -247,11 +293,22 @@ Item {
         } else {
           service.failAction(errorText(stdout, stderr, send.kind === "reply" ? "Could not send the reply" : "Could not forward it"))
           // Back in the box, so nothing typed is lost.
-          sendCancelled(send)
+          returnSend(send)
         }
         next()
       })
     })
+  }
+
+  // Forgets what was read for the signed-in person (signing out): their threads,
+  // contacts, collections and workflows, and the last change's undo.
+  function forgetAccountData() {
+    _dataGeneration += 1
+    clearUndo()
+    lookups = ({})
+    contacts = ({})
+    threads = ({})
+    _threadOrder = []
   }
 
   // Who a reply would go to, for the reply box: HEY's own dry run, nothing sent.
@@ -315,6 +372,14 @@ Item {
 
   // --- Collections, workflows, contacts --------------------------------------------
 
+  // The callback, run only if the data has not been forgotten since it was asked for.
+  function stillCurrent(callback) {
+    var generation = _dataGeneration
+    return function(exitCode, stdout, stderr) {
+      if (generation === root._dataGeneration) callback(exitCode, stdout, stderr)
+    }
+  }
+
   function lookupsFor(accountId) {
     return lookups[String(accountId || "")] || { collections: [], workflows: [], loaded: false }
   }
@@ -337,23 +402,23 @@ Item {
     var current = lookupsFor(account)
     if (current.loaded && force !== true) return
     setLookup(account, "loaded", true)
-    call(["hey", "collection", "list"], account, function(exitCode, stdout) {
+    call(["hey", "collection", "list"], account, stillCurrent(function(exitCode, stdout) {
       if (exitCode === 0) setLookup(account, "collections", RowMenu.parseCollections(stdout))
-    })
-    call(["hey", "workflow", "list"], account, function(exitCode, stdout) {
+    }))
+    call(["hey", "workflow", "list"], account, stillCurrent(function(exitCode, stdout) {
       if (exitCode !== 0) return
       var list = RowMenu.parseWorkflowList(stdout)
       var flows = []
       var left = list.length
       if (left === 0) setLookup(account, "workflows", [])
       list.forEach(function(entry, index) {
-        call(["hey", "workflow", "view", entry.id], account, function(code, out) {
+        call(["hey", "workflow", "view", entry.id], account, stillCurrent(function(code, out) {
           flows[index] = code === 0 ? RowMenu.parseWorkflow(out) : null
           left -= 1
           if (left === 0) setLookup(account, "workflows", flows.filter(function(flow) { return flow !== null }))
-        })
+        }))
       })
-    })
+    }))
   }
 
   function loadContacts(accountId) {
@@ -363,13 +428,14 @@ Item {
     for (var k in contacts) all[k] = contacts[k]
     all[account] = []
     contacts = all
-    call(["hey", "contact", "list", "--all"], account, function(exitCode, stdout) {
-      if (exitCode !== 0) return
+    call(["hey", "contact", "list", "--all"], account, stillCurrent(function(exitCode, stdout) {
       var next = {}
       for (var c in contacts) next[c] = contacts[c]
-      next[account] = RowMenu.parseContacts(stdout)
+      // A failed read is not kept: the next forward box asks again.
+      if (exitCode === 0) next[account] = RowMenu.parseContacts(stdout)
+      else delete next[account]
       contacts = next
-    })
+    }))
   }
 
   function contactsFor(accountId) { return contacts[String(accountId || "")] || [] }
@@ -388,7 +454,7 @@ Item {
       callback({ ok: false, error: "HEY gave no thread for this email", messages: [] })
       return false
     }
-    call(["hey", "thread", "read", topic], item.accountId, function(exitCode, stdout, stderr) {
+    call(["hey", "thread", "read", topic], item.accountId, stillCurrent(function(exitCode, stdout, stderr) {
       var result = exitCode === 0 ? ThreadView.parseThread(stdout)
         : { ok: false, error: errorText(stdout, stderr, "Could not read the thread"), messages: [] }
       if (result.ok) {
@@ -401,7 +467,7 @@ Item {
         _threadOrder = order
       }
       callback(result)
-    })
+    }))
     return true
   }
 }

@@ -106,7 +106,8 @@ This removes the plugin. Your HEY CLI, its sign-in, and the plugin's saved setti
 ### Reading
 
 The thread opens oldest message first, with the newest in view. Click a message's header to fold
-or unfold it. Links open in your browser. The buttons at the top right:
+or unfold it. Links open in your browser; point at one to see where it goes. The buttons at the top
+right:
 
 - **←** goes back and leaves the email as it was.
 - **✓** marks it seen. In Bubble Up, it pops the bubble.
@@ -119,7 +120,8 @@ Under the thread are Reply, Forward, Set Aside, Reply Later and More… (the ful
 
 Every tab's menu has Open in, Move to, Bubble up, your workflows and collections, Copy share link,
 Rename…, Add note…, Ignore, Spam and Trash. The three most-used actions for that tab are big
-buttons at the top, such as Reply, Forward and Mark seen in New.
+buttons at the top, such as Reply, Forward and Mark seen in New. **←** at its top right (or Esc)
+goes back to the email or the list.
 
 Reply and Forward open a small typing box. A reply shows who it will go to before you send it, and
 Forward suggests your contacts as you type. A sent reply or forward waits 10 seconds, so **Undo**

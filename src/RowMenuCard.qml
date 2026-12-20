@@ -29,6 +29,8 @@ FocusScope {
   property string returnTo: ""
   property string menuFrom: ""
   readonly property bool active: mode !== ""
+  // The typing box is showing (what it holds is not to be replaced).
+  readonly property bool composing: active && mode !== "menu" && mode !== "read" && mode !== "date"
   property int cursorEntry: -1
   property int cursorChip: -1
   property bool spamArmed: false
@@ -278,7 +280,8 @@ FocusScope {
       anchors.right: parent.right
       anchors.top: parent.top
       anchors.margins: Style.space(10)
-      anchors.rightMargin: readerTools.visible ? readerTools.width + Style.space(18) : Style.space(10)
+      anchors.rightMargin: readerTools.visible ? readerTools.width + Style.space(18)
+        : backButton.visible ? backButton.width + Style.space(18) : Style.space(10)
       spacing: Style.space(1)
 
       Text {
@@ -353,6 +356,31 @@ FocusScope {
           }
         }
       }
+    }
+
+    // The menu's, the date picker's and the typing box's way back (as Esc): to the email or
+    // the menu it came from, else to the list. The reader has its own, with its tools.
+    Button {
+      id: backButton
+      visible: root.active && root.mode !== "read"
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.margins: Style.space(10)
+      iconText: "\u{F004D}"
+      tooltipText: {
+        var to = root.mode === "menu" ? root.menuFrom : root.returnTo
+        return (to === "read" ? "Back to the email" : to === "menu" ? "Back to the menu" : "Back to the list") + " (Esc)"
+      }
+      foreground: root.foreground
+      background: "transparent"
+      accent: root.accent
+      bordered: true
+      fontFamily: root.fontFamily
+      fontSize: Style.font.caption
+      iconSize: Style.font.body
+      horizontalPadding: Style.space(6)
+      verticalPadding: Style.space(1)
+      onClicked: root.back()
     }
 
     Flickable {
@@ -584,7 +612,7 @@ FocusScope {
 
     RowComposer {
       id: composer
-      visible: root.mode !== "" && root.mode !== "menu" && root.mode !== "date" && root.mode !== "read"
+      visible: root.composing
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.top: header.bottom

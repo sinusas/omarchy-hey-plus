@@ -552,25 +552,25 @@ TestCase {
   function test_a_new_collection_is_made_then_the_thread_added() {
     settle()
     var item = { id: "7", topicId: "70", accountId: "" }
-    service.actions.run({ kind: "newCollection" }, item, "unread", { text: "  Camper   Trips " })
+    service.actions.run({ kind: "newCollection" }, item, "unread", { text: "  Road   Trips " })
     var create = findHeyCommand(["collection", "create"])
-    compare(processCommand(create), ["hey", "collection", "create", "--json", "--", "Camper Trips"])
-    create.complete(0, '{"ok":true,"data":{"id":501,"name":"Camper Trips"}}', "")
+    compare(processCommand(create), ["hey", "collection", "create", "--json", "--", "Road Trips"])
+    create.complete(0, '{"ok":true,"data":{"id":501,"name":"Road Trips"}}', "")
     var add = findHeyCommand(["collection", "add"])
     compare(processCommand(add), ["hey", "collection", "add", "70", "--to=501", "--json"])
     add.complete(0, '{"ok":true,"data":{}}', "")
-    compare(service.actionStatus, "In Camper Trips (new)")
+    compare(service.actionStatus, "In Road Trips (new)")
   }
 
   function test_lookups_load_collections_and_workflow_stages() {
     settle()
     service.actions.loadLookups("")
-    findHeyCommand(["collection", "list"]).complete(0, '{"ok":true,"data":[{"id":501,"name":"Camper Trips"}]}', "")
+    findHeyCommand(["collection", "list"]).complete(0, '{"ok":true,"data":[{"id":501,"name":"Road Trips"}]}', "")
     findHeyCommand(["workflow", "list"]).complete(0, '{"ok":true,"data":[{"id":601,"name":"Action"}]}', "")
     findHeyCommand(["workflow", "view", "601"]).complete(0,
       '{"ok":true,"data":{"id":601,"name":"Action","stages":[{"id":69153,"name":"Acknowledge"}]}}', "")
     var found = service.actions.lookupsFor("")
-    compare(found.collections[0].name, "Camper Trips")
+    compare(found.collections[0].name, "Road Trips")
     compare(found.workflows[0].stages[0].name, "Acknowledge")
     // Once per account.
     service.actions.loadLookups("")
@@ -1136,5 +1136,120 @@ TestCase {
     findHeyProcess("screener").complete(0, "3\n", "")
     compare(service.screenerCount, 3)
     compare(service.lastError, "")
+  }
+
+  // Review fixes (2026-12-20) -------------------------------------------------------
+
+  function replyItem(id, topic) { return { id: id, topicId: topic, accountId: "", title: "Hi" } }
+
+  function test_a_second_send_does_not_cut_the_first_ones_wait_short() {
+    settle()
+    var returned = null
+    service.actions.sendCancelled.connect(function(send) { returned = send })
+    service.actions.run({ kind: "reply" }, replyItem("7", "70"), "unread", { text: "First" })
+    service.actions.run({ kind: "reply" }, replyItem("8", "80"), "unread", { text: "Second" })
+    compare(service.actions.pendingSends.length, 2)
+    verify(findHeyCommand(["reply"]) === null)
+    compare(service.actionStatus, "Sending reply in 10 s (2 waiting)")
+
+    // The first one's wait ends; the second keeps its own.
+    var waiting = service.actions.pendingSends.slice()
+    var first = {}
+    for (var key in waiting[0]) first[key] = waiting[0][key]
+    first.dueAtMs = Date.now() - 1
+    waiting[0] = first
+    service.actions.pendingSends = waiting
+    service.actions.tickSends()
+    compare(processCommand(findHeyCommand(["reply"])), ["hey", "reply", "70", "--message=First", "--json"])
+    compare(service.actions.pendingSends.length, 1)
+
+    // UNDO takes back the newest, which never went.
+    verify(service.actions.undoLast())
+    compare(returned.text, "Second")
+    compare(service.actions.pendingSend, null)
+    compare(service.actions.takeReturnedSend().text, "Second")
+  }
+
+  function test_failed_sends_all_wait_to_go_back_in_the_box_in_order() {
+    settle()
+    service.actions.run({ kind: "reply" }, replyItem("7", "70"), "unread", { text: "First" })
+    service.actions.run({ kind: "forward" }, replyItem("8", "80"), "unread", { to: "sam@example.com", text: "Second" })
+    service.actions.flushSend()
+    findHeyCommand(["reply"]).complete(1, "", '{"ok":false,"error":"Network down","code":"network"}')
+    findHeyCommand(["forward"]).complete(1, "", '{"ok":false,"error":"Network down","code":"network"}')
+    compare(service.actions.returnedSends.length, 2)
+    compare(service.actions.takeReturnedSend().text, "First")
+    var second = service.actions.takeReturnedSend()
+    compare(second.kind, "forward")
+    compare(second.to, "sam@example.com")
+    compare(service.actions.takeReturnedSend(), null)
+  }
+
+  function test_a_box_that_keeps_failing_is_retried_once_not_forever() {
+    settle()
+    service.glanceRetryMs = 0
+    service._glanceAtMs = 0
+    service.readGlance(0)
+    findHeyCommand(["box", "view", "feedbox"]).complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyCommand(["box", "view", "trailbox"]).complete(5, "", '{"ok":false,"error":"Rate limited"}')
+    tick()
+    // Only the box that failed is asked again.
+    verify(findHeyCommand(["box", "view", "feedbox"]) === null)
+    findHeyCommand(["box", "view", "trailbox"]).complete(5, "", '{"ok":false,"error":"Rate limited"}')
+    tick()
+    verify(findHeyCommand(["box", "view", "trailbox"]) === null)
+    // The panel asking again still may, and a good read lets it be retried next time.
+    service.readGlance(0)
+    findHeyCommand(["box", "view", "feedbox"]).complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyCommand(["box", "view", "trailbox"]).complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    compare(service._glanceRetried.trailbox, undefined)
+  }
+
+  function test_signing_out_forgets_everything_read_for_that_person() {
+    settle()
+    service.notifications = [{ id: "0", unread: true }]
+    service.laterNotifications = [{ id: "1" }]
+    service.asideNotifications = [{ id: "2" }]
+    service.bubbleNotifications = [{ id: "3" }]
+    service.feedNotifications = [{ id: "4" }]
+    service.trailNotifications = [{ id: "5" }]
+    service.screenerItems = [{ id: "6" }]
+    service.searchItems = [{ id: "7" }]
+    service._myAddresses = ["alex@example.com"]
+    service.actions.threads = { "70": { ok: true, messages: [] } }
+    service.actions.contacts = { "": [{ email: "sam@example.com" }] }
+    service.actions.lookups = { "": { collections: [{ id: 1 }], workflows: [], loaded: true } }
+    // A contacts read still out when the sign-out comes.
+    service.actions.loadContacts("9")
+    var late = findHeyCommand(["contact", "list"])
+    verify(late !== null)
+
+    var watch = findWatchProcess()
+    watch.complete(3, "", '{"ok":false,"error":"not logged in","code":"auth"}')
+    compare(service.authenticated, false)
+    compare(service.notifications.length, 0)
+    compare(service.laterNotifications.length, 0)
+    compare(service.asideNotifications.length, 0)
+    compare(service.bubbleNotifications.length, 0)
+    compare(service.feedNotifications, null)
+    compare(service.trailNotifications, null)
+    compare(service.screenerItems, null)
+    compare(service.searchItems, null)
+    compare(service._myAddresses, null)
+    compare(Object.keys(service.actions.threads).length, 0)
+    compare(Object.keys(service.actions.lookups).length, 0)
+    compare(Object.keys(service.actions.contacts).length, 0)
+
+    late.complete(0, '{"ok":true,"data":[{"name":"Sam","email_address":"sam@example.com"}]}', "")
+    compare(Object.keys(service.actions.contacts).length, 0)
+  }
+
+  function test_contacts_are_asked_again_after_a_failed_read() {
+    settle()
+    service.actions.loadContacts("")
+    findHeyCommand(["contact", "list"]).complete(1, "", '{"ok":false,"error":"Network down"}')
+    compare(service.actions.contacts[""], undefined)
+    service.actions.loadContacts("")
+    verify(findHeyCommand(["contact", "list"]) !== null)
   }
 }

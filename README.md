@@ -119,9 +119,11 @@ in its own panel under the thread, so the email stays in view. Its **×** (or Es
 
 ### The row menu
 
-Every tab's menu has Open in; Move to, a row each for the other boxes, your collections, your labels
-(once you have some) and Seen, Ignore, Spam and Trash; Bubble up; your workflows; and Copy share
-link, Rename… and Add note…. The settings choose which workflows, collections and labels it lists.
+Every tab's menu has Open in; Move or mark (the other boxes, then Seen, Ignore, Spam and Trash);
+your collections; your labels (once you have some); Bubble up; your workflows; and Copy share link,
+Rename… and Add note…. The settings choose which workflows, collections and labels it lists: with
+all of a kind left out, one made later starts left out too. Moving an email moves only that thread;
+where a sender's next email goes is HEY's per-contact setting.
 Opened from the list, the menu sits at the bottom of the panel with that email
 in view above, and the three most-used actions for that tab are big buttons at its top, such as
 Reply, Forward and Mark seen in New. **×** at its top right (or Esc) closes it.
@@ -203,12 +205,13 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | The reader's ↗ opens in | `openButtonAction` | HEY app, terminal app, browser |
 | Bar icon | `barIcon` | HEY logo (`hey`), `email`, `email-outline`, `inbox`, `mailbox`, `at`, `wave` |
 | Open the panel on | `openOn` | the last tab (`last`), New (`new`) |
-| Line under HEY | `factsLine` | rotating facts (`rotate`), the first fact only (`first`), none (`off`) |
+| Line under HEY | `factsLine` | rotating facts (`rotate`), just the new email count (`first`), just who wrote last (`latest`), none (`off`) |
 | Search after a pause of | `searchDelayMs` | 600, 300, 1000 or 1500 ms |
 | Keep a search for next time | `searchKeepMinutes` | 5 minutes, 0 (start empty), 30, -1 (always) |
 | Tabs | `hiddenTabs` | which of Set Aside, Reply Later, Bubble Up, The Feed, Paper Trail and Screener to hide |
-| In the More… menu | `hiddenMenuWorkflows`, `hiddenMenuCollections`, `hiddenMenuLabels` | workflow, collection and label names to leave out of the row menu |
+| In the More… menu | `hiddenMenuWorkflows`, `hiddenMenuCollections`, `hiddenMenuLabels` | workflow, collection and label names to leave out of the row menu, or `"all"` (those made later too) |
 | Also count as me | `meAlso` | extra addresses for `from:me` and `to:me`, separated by commas |
+| Not me | `meNot` | found addresses taken out of `me` (the × beside one), separated by commas |
 
 ## Live updates and notifications
 

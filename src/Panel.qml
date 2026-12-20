@@ -80,7 +80,7 @@ Panel {
   property int phraseIndex: 0
   // Instead of upstream's phrases (the loading ones and "Designed & built by
   // 37signals"), the line under HEY rotates through live facts about the mail (LiveFacts.js).
-  readonly property var liveFacts: LiveFacts.liveFacts({
+  readonly property var factsData: ({
     imbox: service.notifications,
     aside: service.asideNotifications,
     later: service.laterNotifications,
@@ -90,6 +90,7 @@ Panel {
     screener: service.screenerCount,
     nowMs: nowMs
   })
+  readonly property var liveFacts: LiveFacts.liveFacts(factsData)
   readonly property bool watchPaused: !service.connected && service.watchError !== ""
   // Guard on needsSetup: the setup-state retry timer probes every few seconds.
   // A status or error line holds still until it clears.
@@ -98,7 +99,10 @@ Panel {
     if (watchPaused) return []
     // The "Line under HEY" setting.
     if (service.factsLine === "off") return []
-    if (service.factsLine === "first") return liveFacts.slice(0, 1)
+    // One fact held still: the Imbox's new count ("first"), or who wrote last (the count
+    // while the Imbox is empty).
+    if (service.factsLine === "first") return [LiveFacts.imboxFact(factsData)]
+    if (service.factsLine === "latest") return [LiveFacts.latestFact(factsData) || LiveFacts.imboxFact(factsData)]
     return liveFacts
   }
   readonly property bool rotatingPhrases: activePhrases.length > 0
@@ -191,6 +195,20 @@ Panel {
     ids.forEach(function(id) { service.actions.loadLookups(id) })
   }
 
+  // × beside an address that counts as me: a typed one leaves meAlso; a found one goes on
+  // meNot.
+  function notMe(address) {
+    var lower = String(address).toLowerCase()
+    var typed = service.extraMeAddresses.filter(function(entry) { return entry !== lower })
+    if (typed.length !== service.extraMeAddresses.length) {
+      root.persistSettings({ meAlso: typed.length > 0 ? typed.join(", ") : undefined })
+      meAlsoField.text = typed.join(", ")
+      return
+    }
+    var left = service.notMeAddresses.concat([lower])
+    root.persistSettings({ meNot: left.join(", ") })
+  }
+
   onSettingsOpenChanged: if (settingsOpen) {
     rowCard.close()
     loadMenuLookups()
@@ -201,10 +219,11 @@ Panel {
   function toggleMenuName(key, name) {
     var current = key === "hiddenMenuWorkflows" ? service.hiddenMenuWorkflows
       : key === "hiddenMenuLabels" ? service.hiddenMenuLabels : service.hiddenMenuCollections
-    var hidden = current.filter(function(entry) { return entry !== name })
-    if (hidden.length === current.length) hidden.push(name)
+    var known = key === "hiddenMenuWorkflows" ? menuLookupNames.workflows
+      : key === "hiddenMenuLabels" ? menuLookupNames.labels : menuLookupNames.collections
+    var hidden = RowMenu.toggledHidden(current, name, known)
     var values = {}
-    values[key] = hidden.length > 0 ? hidden : undefined
+    values[key] = hidden === "all" || hidden.length > 0 ? hidden : undefined
     root.persistSettings(values)
   }
   Connections {
@@ -1708,13 +1727,13 @@ Panel {
                 width: parent.width
                 showLabel: false
                 options: [
-                  { value: "hey", label: "HEY logo" },
-                  { value: "email", label: "Envelope" },
-                  { value: "email-outline", label: "Envelope (outline)" },
-                  { value: "inbox", label: "Inbox tray" },
-                  { value: "mailbox", label: "Mailbox" },
-                  { value: "at", label: "At sign" },
-                  { value: "wave", label: "Waving hand" }
+                  { value: "hey", label: "HEY logo", icon: "hey" },
+                  { value: "email", label: "Envelope", icon: "email" },
+                  { value: "email-outline", label: "Envelope (outline)", icon: "email-outline" },
+                  { value: "inbox", label: "Inbox tray", icon: "inbox" },
+                  { value: "mailbox", label: "Mailbox", icon: "mailbox" },
+                  { value: "at", label: "At sign", icon: "at" },
+                  { value: "wave", label: "Waving hand", icon: "wave" }
                 ]
                 foreground: root.foreground
                 background: Commons.Color.popups.background
@@ -1774,7 +1793,8 @@ Panel {
                 showLabel: false
                 options: [
                   { value: "rotate", label: "Rotating facts about your mail" },
-                  { value: "first", label: "Just the first fact" },
+                  { value: "first", label: "Just the new email count" },
+                  { value: "latest", label: "Just who wrote last" },
                   { value: "off", label: "Nothing" }
                 ]
                 foreground: root.foreground
@@ -1945,7 +1965,8 @@ Panel {
 
                       Button {
                         required property var modelData
-                        readonly property bool shown: lookupGroup.modelData.hidden.indexOf(modelData) < 0
+                        readonly property bool shown: lookupGroup.modelData.hidden !== "all"
+                          && lookupGroup.modelData.hidden.indexOf(modelData) < 0
                         text: (shown ? "✓ " : "") + modelData
                         selected: shown
                         tooltipText: shown ? "In the menu: click to leave it out" : "Left out: click to show it"
@@ -1966,7 +1987,7 @@ Panel {
 
               Text {
                 width: parent.width
-                text: "A section goes from the menu when you leave all of it out."
+                text: "A section goes from the menu when you leave all of it out; one made later then starts left out too. While any is in, new ones start in."
                 textFormat: Text.PlainText
                 color: root.dim
                 font.family: root.fontFamily
@@ -1989,15 +2010,86 @@ Panel {
               }
 
               Text {
+                visible: service._myAddresses === null || service.meAddresses.length === 0
                 width: parent.width
-                text: service._myAddresses === null ? "Looking for your addresses…"
-                  : service.meAddresses.length === 0 ? "None found yet: add them below."
-                  : service.meAddresses.join("\n")
+                text: service._myAddresses === null ? "Looking for your addresses…" : "None found yet: add them below."
                 textFormat: Text.PlainText
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 wrapMode: Text.WrapAnywhere
+              }
+
+              // Each address, with × to stop it counting as me: a typed one leaves the field
+              // below, a found one is left out (meNot) until "Count them again".
+              Repeater {
+                model: service._myAddresses === null ? [] : service.meAddresses
+
+                Item {
+                  id: meRow
+                  required property var modelData
+                  width: parent.width
+                  implicitHeight: Math.max(meText.implicitHeight, meRemove.implicitHeight)
+
+                  Text {
+                    id: meText
+                    anchors.left: parent.left
+                    anchors.right: meRemove.left
+                    anchors.rightMargin: Style.space(6)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: meRow.modelData
+                    textFormat: Text.PlainText
+                    color: root.foreground
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.bodySmall
+                    elide: Text.ElideRight
+                  }
+
+                  Button {
+                    id: meRemove
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconText: "\u{F0156}"
+                    tooltipText: "Not me"
+                    foreground: root.foreground
+                    background: "transparent"
+                    accent: Commons.Color.accent
+                    bordered: false
+                    fontFamily: root.fontFamily
+                    fontSize: Style.font.caption
+                    iconSize: Style.font.bodySmall
+                    horizontalPadding: Style.space(4)
+                    verticalPadding: 0
+                    onClicked: root.notMe(meRow.modelData)
+                  }
+                }
+              }
+
+              Row {
+                visible: service.notMeAddresses.length > 0
+                spacing: Style.space(6)
+
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: service.notMeAddresses.length + " found " + (service.notMeAddresses.length === 1 ? "address" : "addresses") + " left out"
+                  textFormat: Text.PlainText
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+
+                Button {
+                  text: "Count them again"
+                  foreground: root.foreground
+                  background: "transparent"
+                  accent: Commons.Color.accent
+                  bordered: true
+                  fontFamily: root.fontFamily
+                  fontSize: Style.font.caption
+                  horizontalPadding: Style.space(6)
+                  verticalPadding: Style.space(1)
+                  onClicked: root.persistSettings({ meNot: undefined })
+                }
               }
 
               Text {

@@ -65,17 +65,20 @@ Item {
     return Array.isArray(value) ? value.map(function(tab) { return String(tab) }) : []
   }
   // Workflows and collections left out of the row menu, by name.
-  readonly property var hiddenMenuWorkflows: stringList(setting("hiddenMenuWorkflows", []))
-  readonly property var hiddenMenuCollections: stringList(setting("hiddenMenuCollections", []))
-  readonly property var hiddenMenuLabels: stringList(setting("hiddenMenuLabels", []))
+  // Each a list of names, or "all": every one, those made later too (RowMenu.toggledHidden).
+  readonly property var hiddenMenuWorkflows: hiddenNames(setting("hiddenMenuWorkflows", []))
+  readonly property var hiddenMenuCollections: hiddenNames(setting("hiddenMenuCollections", []))
+  readonly property var hiddenMenuLabels: hiddenNames(setting("hiddenMenuLabels", []))
   readonly property string openOn: choiceSetting("openOn", "last", ["last", "new"])
-  readonly property string factsLine: choiceSetting("factsLine", "rotate", ["rotate", "first", "off"])
+  readonly property string factsLine: choiceSetting("factsLine", "rotate", ["rotate", "first", "latest", "off"])
   readonly property int searchDelayMs: Number(choiceSetting("searchDelayMs", "600", ["300", "600", "1000", "1500"]))
   // -1: always keep; 0: never.
   readonly property int searchKeepMinutes: Number(choiceSetting("searchKeepMinutes", "5", ["0", "5", "30", "-1"]))
   readonly property var extraMeAddresses: Search.parseAddressList(setting("meAlso", ""))
   // What from:me stands for: the addresses found, then the extra ones.
-  readonly property var meAddresses: Search.mergeAddresses(_myAddresses || [], extraMeAddresses)
+  readonly property var meAddresses: Search.mergeAddresses(_myAddresses || [], extraMeAddresses, notMeAddresses)
+  // Found addresses taken out of "me" in the settings (× beside one).
+  readonly property var notMeAddresses: Search.parseAddressList(setting("meNot", ""))
   property double _glanceAtMs: 0
   readonly property int unreadCount: Model.unreadCount(notifications, accountFilter)
   property int screenerCount: 0
@@ -161,6 +164,8 @@ Item {
   function stringList(value) {
     return Array.isArray(value) ? value.map(function(entry) { return String(entry) }) : []
   }
+
+  function hiddenNames(value) { return value === "all" ? "all" : stringList(value) }
 
   function choiceSetting(name, fallback, choices) {
     var value = String(setting(name, fallback))

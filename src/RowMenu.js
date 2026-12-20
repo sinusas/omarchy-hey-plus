@@ -119,13 +119,14 @@ function inCollection(item, collectionId, key) {
 // hint, action }) or a row of choices ({ label?, chips: [{ label, hint, action,
 // checked, danger }] }). `section` marks where V, C and W open it. Opened from the reader
 // (fromReader), it leaves out the big first choices: the reader's own buttons are those.
-// hidden: { workflows, collections }, names the settings leave out; a section all of whose
-// entries are left out goes.
+// hidden: { workflows, collections, labels }, each the names the settings leave out, or
+// "all" (every one, those made later too); a section all of whose entries are left out goes.
 function menuEntries(item, tab, lookups, fromReader, hidden) {
   if (!item) return []
   var look = lookups || {}
   var leaveOut = hidden || {}
   var shownBy = function(names) {
+    if (names === "all") return function() { return false }
     var out = names || []
     return function(entry) { return out.indexOf(str(entry.name)) < 0 }
   }
@@ -165,11 +166,18 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
     if (target === "imbox" && (tab === "aside" || tab === "later")) continue
     moves.push({ label: boxLabels[target], action: { kind: "move", to: target } })
   }
-  // Move to: a row each, labeled: the boxes; the collections and labels (each a ✓ to
-  // toggle: the email stays where it is); and, unlabeled, done with it here: seen (or
-  // unseen), ignore, spam, trash.
-  entries.push({ heading: "Move to", section: "move" })
-  entries.push({ label: "Box", chips: moves, section: "move" })
+  // Two rows: the other boxes; then done with it here: seen (or unseen), ignore, spam,
+  // trash.
+  entries.push({ heading: "Move or mark", section: "move" })
+  entries.push({ chips: moves, section: "move" })
+  entries.push({ section: "move", chips: [
+    item.unread ? { label: "Seen", hint: "E", action: { kind: "seen" } } : { label: "Unseen", action: { kind: "unseen" } },
+    { label: "Ignore", hint: "I", action: { kind: "ignore" } },
+    { label: "Spam", hint: "!", danger: true, action: { kind: "spam" } },
+    { label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } }
+  ] })
+
+  // Collections and labels: each a ✓ to toggle (the email stays where it is).
   var allCollections = look.collections || []
   var collections = allCollections.filter(shownBy(leaveOut.collections))
   var collectionChips = []
@@ -182,8 +190,10 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
     })
   }
   collectionChips.push({ label: "New…", action: { kind: "newCollection" } })
-  if (collections.length > 0 || allCollections.length === 0)
-    entries.push({ label: "Collection", chips: collectionChips, section: "collection" })
+  if (collections.length > 0 || allCollections.length === 0) {
+    entries.push({ heading: "Collection", section: "collection" })
+    entries.push({ chips: collectionChips, section: "collection" })
+  }
   // Labels only once there are some (HEY makes them elsewhere).
   var labels = (look.labels || []).filter(shownBy(leaveOut.labels))
   if (labels.length > 0) {
@@ -196,14 +206,9 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
         action: { kind: labeled ? "labelRemove" : "labelAdd", labelId: str(labels[l].id), labelName: labels[l].name }
       })
     }
-    entries.push({ label: "Label", chips: labelChips, section: "label" })
+    entries.push({ heading: "Label", section: "label" })
+    entries.push({ chips: labelChips, section: "label" })
   }
-  entries.push({ label: "", section: "move", chips: [
-    item.unread ? { label: "Seen", hint: "E", action: { kind: "seen" } } : { label: "Unseen", action: { kind: "unseen" } },
-    { label: "Ignore", hint: "I", action: { kind: "ignore" } },
-    { label: "Spam", hint: "!", danger: true, action: { kind: "spam" } },
-    { label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } }
-  ] })
 
   if (tab !== "bubble") {
     var bubbles = []
@@ -655,8 +660,25 @@ function bubbleLocalTime(day, today) {
   return twelve + (minutes ? ":" + (minutes < 10 ? "0" : "") + minutes : "") + " " + suffix
 }
 
+// A settings chip clicked: the workflows, collections or labels left out of the menu after
+// showing or hiding `name`. current: the names left out, or "all"; known: every name there
+// is now. All of them left out becomes "all", so one made later starts left out too; while
+// any is shown (or before there are any), a new one starts shown.
+function toggledHidden(current, name, known) {
+  var names = (known || []).map(str)
+  var hidden
+  if (current === "all") hidden = names.filter(function(entry) { return entry !== str(name) })
+  else {
+    var list = (current || []).map(str)
+    hidden = list.indexOf(str(name)) >= 0 ? list.filter(function(entry) { return entry !== str(name) }) : list.concat([str(name)])
+  }
+  if (names.length > 0 && names.every(function(entry) { return hidden.indexOf(entry) >= 0 })) return "all"
+  return hidden
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    toggledHidden: toggledHidden,
     readerButtons: readerButtons,
     parseScreener: parseScreener,
     tabBox: tabBox,

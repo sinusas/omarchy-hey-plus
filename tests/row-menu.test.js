@@ -29,10 +29,10 @@ test("the Imbox menu offers reply first and every box but the Imbox", () => {
   const menu = labels(RowMenu.menuEntries(item(), "unread", lookups))
   assert.equal(menu[0], "Reply… | Forward… | Mark seen")
   assert.equal(RowMenu.menuEntries(item(), "unread", lookups)[0].big, true)
-  assert.ok(menu.includes("Box: Set Aside | Reply Later | The Feed | Paper Trail"))
+  assert.ok(menu.includes("Set Aside | Reply Later | The Feed | Paper Trail"))
   assert.ok(menu.includes("Tomorrow | Weekend | Next week | Pick a date…"))
   assert.ok(menu.includes("Action: Acknowledge | Close"))
-  assert.ok(menu.includes("Collection: Road Trips | School | New…"))
+  assert.ok(menu.includes("Road Trips | School | New…"))
   assert.ok(menu.includes("Seen | Ignore | Spam | Trash"))
   assert.ok(menu.includes("Copy share link | Rename… | Add note…"))
   assert.equal(labels(RowMenu.menuEntries(item({ unread: false }), "previous", lookups))[0], "Reply… | Forward… | Mark unseen")
@@ -42,11 +42,11 @@ test("each kept box leads with its own way out", () => {
   const aside = labels(RowMenu.menuEntries(item(), "aside", lookups))
   assert.equal(aside[0], "Done | Reply… | Forward…")
   assert.equal(RowMenu.menuEntries(item(), "aside", lookups)[0].chips[0].tip, "Remove from Set Aside")
-  assert.ok(aside.includes("Box: Reply Later | The Feed | Paper Trail"))
+  assert.ok(aside.includes("Reply Later | The Feed | Paper Trail"))
   assert.ok(!aside.includes("Mark seen"))
   const later = labels(RowMenu.menuEntries(item(), "later", lookups))
   assert.equal(later[0], "Reply… | Done | Forward…")
-  assert.ok(later.includes("Box: Set Aside | The Feed | Paper Trail"))
+  assert.ok(later.includes("Set Aside | The Feed | Paper Trail"))
   const bubble = labels(RowMenu.menuEntries(item(), "bubble", lookups))
   assert.equal(bubble[0], "Pop | Date… | Reply… | Forward…")
   assert.ok(!bubble.includes("# Bubble up"))
@@ -55,10 +55,10 @@ test("each kept box leads with its own way out", () => {
 test("collections and workflow stages the thread is in are checked, and can be undone", () => {
   const inBoth = item({ collections: [{ id: "501" }], workflows: [{ id: "601", stageId: "2" }] })
   const menu = labels(RowMenu.menuEntries(inBoth, "unread", lookups))
-  assert.ok(menu.includes("Collection: ✓Road Trips | School | New…"))
+  assert.ok(menu.includes("✓Road Trips | School | New…"))
   assert.ok(menu.includes("Action: Acknowledge | ✓Close | Remove"))
   assert.deepEqual(RowMenu.menuEntries(null, "unread", lookups), [])
-  assert.ok(labels(RowMenu.menuEntries(item(), "unread", {})).includes("Collection: New…"))
+  assert.ok(labels(RowMenu.menuEntries(item(), "unread", {})).includes("New…"))
 })
 
 test("cursor moves by row and by choice, and jumps to a section", () => {
@@ -373,26 +373,27 @@ test("the Screener reader screens a sender in to a box or out", () => {
   assert.equal(out.done, "Screened out: Dana")
 })
 
-test("Move to ends with a row of seen (or unseen), ignore, spam and trash, those two marked danger", () => {
+test("Move or mark: the boxes, then seen (or unseen), ignore, spam and trash, those two marked danger", () => {
   const entries = RowMenu.menuEntries(item({ unread: false }), "previous", {})
-  const last = entries.filter(e => e.section === "move" && e.chips).pop()
-  assert.equal(last.label, "")
-  assert.deepEqual(last.chips.map(c => c.label), ["Unseen", "Ignore", "Spam", "Trash"])
-  assert.deepEqual(last.chips.map(c => c.danger === true), [false, false, true, true])
-  assert.deepEqual(last.chips[0].action, { kind: "unseen" })
-  // The rows under Move to: boxes, collections, then that one.
-  const start = entries.findIndex(e => e.heading === "Move to")
-  assert.deepEqual(entries.slice(start + 1, start + 4).map(e => e.label), ["Box", "Collection", ""])
+  const start = entries.findIndex(e => e.heading === "Move or mark")
+  const [boxes, mark] = entries.slice(start + 1, start + 3)
+  assert.deepEqual(boxes.chips.map(c => c.label), ["Set Aside", "Reply Later", "The Feed", "Paper Trail"])
+  assert.deepEqual(mark.chips.map(c => c.label), ["Unseen", "Ignore", "Spam", "Trash"])
+  assert.deepEqual(mark.chips.map(c => c.danger === true), [false, false, true, true])
+  assert.deepEqual(mark.chips[0].action, { kind: "unseen" })
+  // No side labels; collections follow under their own heading.
+  assert.ok(boxes.label === undefined && mark.label === undefined)
+  assert.equal(entries[start + 3].heading, "Collection")
 })
 
-test("labels: a row under Move to once there are some, checked from the email's folders, undoable", () => {
+test("labels: their own section once there are some, checked from the email's folders, undoable", () => {
   const withLabels = Object.assign({ labels: [{ id: "415", name: "Receipts" }, { id: "416", name: "Kids" }] }, lookups)
   const labeled = item({ labels: [{ id: "416" }] })
   const menu = labels(RowMenu.menuEntries(labeled, "unread", withLabels))
-  assert.ok(menu.includes("Label: Receipts | ✓Kids"))
-  assert.ok(!labels(RowMenu.menuEntries(item(), "unread", lookups)).some(line => line.startsWith("Label:")))
+  assert.ok(menu.includes("Receipts | ✓Kids"))
+  assert.ok(!labels(RowMenu.menuEntries(item(), "unread", lookups)).includes("# Label"))
   assert.ok(!labels(RowMenu.menuEntries(labeled, "unread", withLabels, false, { labels: ["Receipts", "Kids"] }))
-    .some(line => line.startsWith("Label:")))
+    .includes("# Label"))
   const add = RowMenu.actionPlan({ kind: "labelAdd", labelId: "415", labelName: "Receipts" }, item(), "unread")
   assert.deepEqual(add.commands, [["hey", "label", "add", "7", "--to=415"]])
   assert.deepEqual(add.undo.commands, [["hey", "label", "remove", "7", "--from=415"]])
@@ -407,9 +408,35 @@ test("the settings leave workflows and collections out of the menu, a whole sect
   const none = labels(RowMenu.menuEntries(item(), "unread", lookups, false,
     { workflows: ["Action"], collections: ["Road Trips", "School"] }))
   assert.ok(!none.includes("# Workflow"))
-  assert.ok(!none.some(line => line.startsWith("Collection:")))
+  assert.ok(!none.includes("# Collection"))
   const some = labels(RowMenu.menuEntries(item(), "unread", lookups, false, { collections: ["School"] }))
-  assert.ok(some.includes("Collection: Road Trips | New…"))
+  assert.ok(some.includes("Road Trips | New…"))
   // No collections at all: New… still offers the first.
-  assert.ok(labels(RowMenu.menuEntries(item(), "unread", {})).includes("Collection: New…"))
+  assert.ok(labels(RowMenu.menuEntries(item(), "unread", {})).includes("New…"))
+})
+
+test("hiding every one of a kind leaves later ones out too; while any shows, new ones show", () => {
+  const known = ["Kids", "Receipts"]
+  // The first one hidden: a list.
+  assert.deepEqual(RowMenu.toggledHidden([], "Kids", known), ["Kids"])
+  // The last one hidden: "all", so a label made later starts hidden.
+  assert.equal(RowMenu.toggledHidden(["Kids"], "Receipts", known), "all")
+  const later = item({ labels: [] })
+  const withNew = { labels: [{ id: "1", name: "Kids" }, { id: "2", name: "Receipts" }, { id: "3", name: "Taxes" }] }
+  assert.ok(!labels(RowMenu.menuEntries(later, "unread", withNew, false, { labels: "all" })).includes("# Label"))
+  // One shown again from "all": the rest stay hidden as a list, so new ones show.
+  assert.deepEqual(RowMenu.toggledHidden("all", "Kids", known), ["Receipts"])
+  assert.ok(labels(RowMenu.menuEntries(later, "unread", withNew, false, { labels: ["Receipts"] })).includes("Kids | Taxes"))
+  // Before there are any, nothing is "all".
+  assert.deepEqual(RowMenu.toggledHidden([], "Kids", []), ["Kids"])
+})
+
+test("the facts line can hold one fact still: the new count, or who wrote last", () => {
+  const now = Date.UTC(2026, 11, 17, 18)
+  const imbox = [{ creator: "Sam", timestampMs: now - 3600e3, unread: true }]
+  assert.equal(LiveFacts.imboxFact({ imbox }), "1 new email in the Imbox")
+  assert.equal(LiveFacts.imboxFact({ imbox: [] }), "Imbox: all caught up")
+  assert.equal(LiveFacts.latestFact({ imbox, nowMs: now }), "Latest: Sam, 1 h ago")
+  assert.equal(LiveFacts.latestFact({ imbox: [] }), "")
+  assert.deepEqual(LiveFacts.liveFacts({ imbox, nowMs: now }).slice(0, 2), ["1 new email in the Imbox", "Latest: Sam, 1 h ago"])
 })

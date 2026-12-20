@@ -108,11 +108,15 @@ function parseAddressList(text) {
   return out
 }
 
-// Found addresses, then the extra ones, each once.
-function mergeAddresses(found, extra) {
+// Found addresses, then the extra ones, each once, without the ones left out (case
+// ignored).
+function mergeAddresses(found, extra, leftOut) {
   var out = []
+  var skip = (leftOut || []).map(function(a) { return str(a).toLowerCase() })
   var all = (found || []).concat(extra || [])
-  for (var i = 0; i < all.length; i++) if (out.indexOf(all[i]) < 0) out.push(all[i])
+  for (var i = 0; i < all.length; i++) {
+    if (out.indexOf(all[i]) < 0 && skip.indexOf(str(all[i]).toLowerCase()) < 0) out.push(all[i])
+  }
   return out
 }
 

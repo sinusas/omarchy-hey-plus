@@ -85,6 +85,10 @@ Item {
   function optionLabel(o) {
     return (o && typeof o === "object") ? String(o.label) : String(o)
   }
+  // An option's icon: { icon: kind } draws HeyIcon (the bar icon setting's choices).
+  function optionIcon(o) {
+    return (o && typeof o === "object" && o.icon !== undefined && o.icon !== null) ? String(o.icon) : ""
+  }
   function optionBadge(o) {
     if (!o || typeof o !== "object" || o.badge === undefined || o.badge === null) return ""
     return String(o.badge)
@@ -151,11 +155,22 @@ Item {
         }
       }
 
-      Text {
+      HeyIcon {
+        id: currentIcon
+        visible: root.optionIcon(root.currentOption()) !== ""
+        kind: visible ? root.optionIcon(root.currentOption()) : "hey"
+        iconSize: Style.font.body
+        color: root.foreground
         anchors.left: parent.left
-        anchors.right: currentBadgeBubble.visible ? currentBadgeBubble.left : chevron.left
         anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: trigger.borderLeft + Style.spacing.controlPaddingX
+      }
+
+      Text {
+        anchors.left: currentIcon.visible ? currentIcon.right : parent.left
+        anchors.right: currentBadgeBubble.visible ? currentBadgeBubble.left : chevron.left
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: currentIcon.visible ? Style.spacing.controlGap : trigger.borderLeft + Style.spacing.controlPaddingX
         anchors.rightMargin: Style.spacing.controlGap
         text: root.currentLabel()
         textFormat: Text.PlainText
@@ -282,11 +297,22 @@ Item {
               ? Style.hoverFillFor(root.foreground, root.accent)
               : "transparent"
 
-            Text {
+            HeyIcon {
+              id: optionIcon
+              visible: root.optionIcon(modelData) !== ""
+              kind: visible ? root.optionIcon(modelData) : "hey"
+              iconSize: Style.font.body
+              color: index === optionList.currentIndex ? Style.hoverStateColor(root.foreground, root.accent) : root.foreground
               anchors.left: parent.left
-              anchors.right: optionBadge.visible ? optionBadge.left : parent.right
               anchors.verticalCenter: parent.verticalCenter
               anchors.leftMargin: Style.spacing.controlPaddingX
+            }
+
+            Text {
+              anchors.left: optionIcon.visible ? optionIcon.right : parent.left
+              anchors.right: optionBadge.visible ? optionBadge.left : parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: optionIcon.visible ? Style.spacing.controlGap : Style.spacing.controlPaddingX
               anchors.rightMargin: Style.spacing.controlGap
               text: root.optionLabel(modelData)
               textFormat: Text.PlainText

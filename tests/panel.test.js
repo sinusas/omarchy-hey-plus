@@ -55,3 +55,11 @@ test("the menu under the thread is sized, never re-anchored at run time", () => 
   // As tall as it needs under the thread, leaving the thread its lines.
   assert.match(menu, /height: root\.menuOverReader\s*\? Math\.min\(menuColumn\.implicitHeight, Math\.max\(Style\.space\(80\), card\.height/)
 })
+
+test("the bar icon choices show their icons, and found addresses can be taken out of me", () => {
+  assert.match(panel, /\{ value: "wave", label: "Waving hand", icon: "wave" \}/)
+  const dropdown = fs.readFileSync(path.join(__dirname, "..", "src", "PlainTextDropdown.qml"), "utf8")
+  assert.equal((dropdown.match(/HeyIcon \{/g) || []).length, 2)
+  assert.match(panel, /function notMe\(address\)/)
+  assert.match(panel, /onClicked: root\.persistSettings\(\{ meNot: undefined \}\)/)
+})

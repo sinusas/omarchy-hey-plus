@@ -38,6 +38,21 @@ function extreme(list, newest) {
   return best
 }
 
+// The Imbox's new count: always there, the first line ("Imbox: all caught up" at none).
+function imboxFact(data) {
+  var imbox = (data || {}).imbox || []
+  var unread = count(imbox, function(item) { return item.unread })
+  return unread > 0 ? plural(unread, "1 new email", "N new emails") + " in the Imbox" : "Imbox: all caught up"
+}
+
+// Who wrote last, and when ("" with an empty Imbox).
+function latestFact(data) {
+  var d = data || {}
+  var latest = extreme(d.imbox || [], true)
+  if (!latest || !latest.creator) return ""
+  return "Latest: " + latest.creator + ", " + ago(latest.timestampMs, Number(d.nowMs || Date.now()))
+}
+
 // data: { imbox, aside, later, bubble, feed, trail (lists of normalized postings, feed and
 // trail null until read), screener (count), nowMs }
 function liveFacts(data) {
@@ -46,11 +61,9 @@ function liveFacts(data) {
   var imbox = d.imbox || []
   var lines = []
 
-  var unread = count(imbox, function(item) { return item.unread })
-  lines.push(unread > 0 ? plural(unread, "1 new email", "N new emails") + " in the Imbox" : "Imbox: all caught up")
-
-  var latest = extreme(imbox, true)
-  if (latest && latest.creator) lines.push("Latest: " + latest.creator + ", " + ago(latest.timestampMs, now))
+  lines.push(imboxFact(d))
+  var latest = latestFact(d)
+  if (latest !== "") lines.push(latest)
 
   var screener = Number(d.screener || 0)
   if (screener > 0) lines.push(plural(screener, "1 sender waiting in the Screener", "N senders waiting in the Screener"))
@@ -116,5 +129,5 @@ function liveFacts(data) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { liveFacts: liveFacts, ago: ago }
+  module.exports = { liveFacts: liveFacts, imboxFact: imboxFact, latestFact: latestFact, ago: ago }
 }

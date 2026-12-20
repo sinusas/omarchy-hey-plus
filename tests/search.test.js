@@ -108,3 +108,8 @@ test("merge keeps each thread once, newest first", () => {
   const b = Search.parseResults(answer([result(3, 20, "new again", "2026-06-01T00:00:00Z"), result(4, 30, "mid", "2026-03-01T00:00:00Z")]))
   assert.deepEqual(Search.merge([a, b, null]).map(r => r.topicId), ["20", "30", "10"])
 })
+
+test("addresses left out of me stay out, whatever their case", () => {
+  assert.deepEqual(Search.mergeAddresses(["a@x.com", "b@x.com"], ["c@x.com"], ["B@X.com"]), ["a@x.com", "c@x.com"])
+  assert.deepEqual(Search.mergeAddresses(["a@x.com"], ["a@x.com"]), ["a@x.com"])
+})

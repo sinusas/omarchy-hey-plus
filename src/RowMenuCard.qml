@@ -646,11 +646,12 @@ FocusScope {
                 elide: Text.ElideRight
               }
 
-              // An opened long row: a filter box first (Esc or ↓ back to the chips).
+              // An opened long row: a filter box on its own line above the chips (Esc or ↓
+              // back to them).
               TextField {
                 id: rowFilter
                 visible: entryItem.modelData.filter !== undefined
-                width: visible ? Style.space(150) : 0
+                width: visible ? chipFlow.width : 0
                 height: visible ? implicitHeight : 0
                 placeholderText: "Filter " + (entryItem.modelData.filter === "label" ? "labels" : "collections") + "…"
                 foreground: root.foreground

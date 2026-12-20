@@ -800,6 +800,25 @@ TestCase {
     compare(service.openAction, "tui")
   }
 
+  function test_one_open_setting_for_notifications_and_the_open_button() {
+    // Someone who chose only the ↗ button's place before the two were one keeps it.
+    service.settings = { openButtonAction: "browser" }
+    compare(service.openAction, "browser")
+    compare(service.openButtonAction, "browser")
+    service.settings = { openAction: "app", openButtonAction: "browser" }
+    compare(service.openButtonAction, "app")
+  }
+
+  function test_a_delivery_offer_waits_for_an_answer_and_goes_on_sign_out() {
+    service.offerDelivery({ contactId: "42", to: "feed", from: "imbox", toLabel: "The Feed" })
+    compare(service.deliveryOffer.contactId, "42")
+    service.answerDelivery(false)
+    compare(service.deliveryOffer, null)
+    service.offerDelivery({ contactId: "42", to: "feed", from: "imbox", toLabel: "The Feed" })
+    service.signedOut()
+    compare(service.deliveryOffer, null)
+  }
+
   function test_open_action_preserves_a_shared_existing_destination() {
     service.settings = { toastClickAction: "browser", emailClickAction: "browser" }
     compare(service.openAction, "browser")

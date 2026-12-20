@@ -121,7 +121,33 @@ function inCollection(item, collectionId, key) {
 // (fromReader), it leaves out the big first choices: the reader's own buttons are those.
 // hidden: { workflows, collections, labels }, each the names the settings leave out, or
 // "all" (every one, those made later too); a section all of whose entries are left out goes.
-function menuEntries(item, tab, lookups, fromReader, hidden) {
+// How many collections or labels a row shows before "+N more…" (checked ones first).
+var rowLimit = 8
+
+// A collection or label row past rowLimit: folded to its first ones (checked first) and a
+// "+N more…" chip, or, opened (opened[section] true), every one, the row marked `filter`
+// for the card's filter box (which hides chips; matchesFilter). extra: chips after the
+// named ones (New…), kept either way.
+function limitedChips(chips, section, opened, extra) {
+  var tail = extra || []
+  if (chips.length <= rowLimit) return { chips: chips.concat(tail) }
+  if (opened && opened[section]) return { chips: chips.concat(tail), filter: section }
+  var checked = chips.filter(function(chip) { return chip.checked })
+  var rest = chips.filter(function(chip) { return !chip.checked })
+  var shown = checked.concat(rest).slice(0, Math.max(rowLimit, checked.length))
+  return { chips: shown.concat([{ label: "+" + (chips.length - shown.length) + " more…", action: { kind: "moreChips", section: section } }]).concat(tail) }
+}
+
+// A chip the filter box lets through: its name holds the words typed (case ignored); New…
+// and the like always.
+function matchesFilter(chip, words) {
+  var typed = str(words).toLowerCase().trim()
+  if (typed === "" || !chip || str(chip.choice) !== "") return true
+  return str(chip.label).toLowerCase().indexOf(typed) >= 0
+}
+
+// opened: { collection, label }, true once that row's "+N more…" was picked.
+function menuEntries(item, tab, lookups, fromReader, hidden, opened) {
   if (!item) return []
   var look = lookups || {}
   var leaveOut = hidden || {}
@@ -150,12 +176,12 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
   if (fromReader !== true) entries.push({ big: true, chips: top })
 
   // Out of the panel: the menu is already in it (Enter on a row reads it here).
-  entries.push({ heading: "Open in" })
+  entries.push({ heading: "Open in", section: "open" })
   entries.push({ chips: [
-    { label: "HEY app", hint: "O", action: { kind: "open", via: "app" } },
-    { label: "Terminal", hint: "T", action: { kind: "open", via: "tui" } },
-    { label: "Browser", hint: "⇧O", action: { kind: "open", via: "browser" } }
-  ] })
+    { choice: "open.app", label: "HEY app", hint: "O", action: { kind: "open", via: "app" } },
+    { choice: "open.tui", label: "Terminal", hint: "T", action: { kind: "open", via: "tui" } },
+    { choice: "open.browser", label: "Browser", hint: "⇧O", action: { kind: "open", via: "browser" } }
+  ], section: "open" })
 
   var current = tabBox(tab)
   var moves = []
@@ -164,17 +190,17 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
     if (target === current) continue
     // Out of Set Aside or Reply Later to the Imbox is the row above.
     if (target === "imbox" && (tab === "aside" || tab === "later")) continue
-    moves.push({ label: boxLabels[target], action: { kind: "move", to: target } })
+    moves.push({ choice: "move." + target, label: boxLabels[target], action: { kind: "move", to: target } })
   }
   // Two rows: the other boxes; then done with it here: seen (or unseen), ignore, spam,
   // trash.
   entries.push({ heading: "Move or mark", section: "move" })
   entries.push({ chips: moves, section: "move" })
   entries.push({ section: "move", chips: [
-    item.unread ? { label: "Seen", hint: "E", action: { kind: "seen" } } : { label: "Unseen", action: { kind: "unseen" } },
-    { label: "Ignore", hint: "I", action: { kind: "ignore" } },
-    { label: "Spam", hint: "!", danger: true, action: { kind: "spam" } },
-    { label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } }
+    item.unread ? { choice: "mark.seen", label: "Seen", hint: "E", action: { kind: "seen" } } : { choice: "mark.seen", label: "Unseen", action: { kind: "unseen" } },
+    { choice: "mark.ignore", label: "Ignore", hint: "I", action: { kind: "ignore" } },
+    { choice: "mark.spam", label: "Spam", hint: "!", danger: true, action: { kind: "spam" } },
+    { choice: "mark.trash", label: "Trash", hint: "Del", danger: true, action: { kind: "trash" } }
   ] })
 
   // Collections and labels: each a ✓ to toggle (the email stays where it is).
@@ -189,10 +215,11 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
       action: { kind: checked ? "collectionRemove" : "collectionAdd", collectionId: str(collections[c].id), collectionName: collections[c].name }
     })
   }
-  collectionChips.push({ label: "New…", action: { kind: "newCollection" } })
+  var collectionRow = limitedChips(collectionChips, "collection", opened,
+    [{ choice: "collection.new", label: "New…", action: { kind: "newCollection" } }])
   if (collections.length > 0 || allCollections.length === 0) {
     entries.push({ heading: "Collection", section: "collection" })
-    entries.push({ chips: collectionChips, section: "collection" })
+    entries.push({ chips: collectionRow.chips, filter: collectionRow.filter, section: "collection" })
   }
   // Labels only once there are some (HEY makes them elsewhere).
   var labels = (look.labels || []).filter(shownBy(leaveOut.labels))
@@ -206,18 +233,19 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
         action: { kind: labeled ? "labelRemove" : "labelAdd", labelId: str(labels[l].id), labelName: labels[l].name }
       })
     }
+    var labelRow = limitedChips(labelChips, "label", opened)
     entries.push({ heading: "Label", section: "label" })
-    entries.push({ chips: labelChips, section: "label" })
+    entries.push({ chips: labelRow.chips, filter: labelRow.filter, section: "label" })
   }
 
   if (tab !== "bubble") {
     var bubbles = []
     for (var b = 0; b < bubbleChoices.length; b++) {
-      bubbles.push({ label: bubbleChoices[b].label, action: { kind: "bubble", when: bubbleChoices[b].when } })
+      bubbles.push({ choice: "bubble." + bubbleChoices[b].when, label: bubbleChoices[b].label, action: { kind: "bubble", when: bubbleChoices[b].when } })
     }
-    bubbles.push({ label: "Pick a date…", hint: "D", action: { kind: "bubbleDate" } })
-    entries.push({ heading: "Bubble up" })
-    entries.push({ chips: bubbles })
+    bubbles.push({ choice: "bubble.date", label: "Pick a date…", hint: "D", action: { kind: "bubbleDate" } })
+    entries.push({ heading: "Bubble up", section: "bubble" })
+    entries.push({ chips: bubbles, section: "bubble" })
   }
 
   var workflows = (look.workflows || []).filter(shownBy(leaveOut.workflows))
@@ -240,13 +268,79 @@ function menuEntries(item, tab, lookups, fromReader, hidden) {
     }
   }
 
-  entries.push({ heading: "Thread" })
-  entries.push({ chips: [
-    { label: "Copy share link", hint: "⇧L", action: { kind: "share" } },
-    { label: "Rename…", action: { kind: "rename" } },
-    { label: "Add note…", action: { kind: "note" } }
+  entries.push({ heading: "Thread", section: "thread" })
+  entries.push({ section: "thread", chips: [
+    { choice: "thread.share", label: "Copy share link", hint: "⇧L", action: { kind: "share" } },
+    { choice: "thread.rename", label: "Rename…", action: { kind: "rename" } },
+    { choice: "thread.note", label: "Add note…", action: { kind: "note" } }
   ] })
-  return entries
+  return withoutChoices(entries, leaveOut.choices)
+}
+
+// The menu without the fixed choices the settings leave out (hidden.choices, chip `choice`
+// ids); a row left empty goes, and a heading with nothing under it.
+function withoutChoices(entries, choices) {
+  var out = choices || []
+  if (out.length === 0) return entries
+  var kept = []
+  for (var i = 0; i < entries.length; i++) {
+    var entry = entries[i]
+    if (entry.chips && !entry.big) {
+      var chips = entry.chips.filter(function(chip) { return out.indexOf(str(chip.choice)) < 0 })
+      if (chips.length === 0) continue
+      if (chips.length !== entry.chips.length) {
+        var copy = {}
+        for (var key in entry) copy[key] = entry[key]
+        copy.chips = chips
+        entry = copy
+      }
+    }
+    kept.push(entry)
+  }
+  return kept.filter(function(entry, index) {
+    if (entry.heading === undefined) return true
+    var next = kept[index + 1]
+    return next !== undefined && next.heading === undefined
+  })
+}
+
+// The settings' copy of the menu: each section's rows of chips, every chip one switch.
+// names: { workflows, collections, labels } (every one known); hidden: as menuEntries
+// takes it. A chip: { label, key (the setting), name (what it adds or takes out), shown }.
+function menuSettings(names, hidden) {
+  var n = names || {}
+  var h = hidden || {}
+  var choices = h.choices || []
+  var fixed = function(id, label, danger) {
+    return { label: label, key: "hiddenMenuChoices", name: id, shown: choices.indexOf(id) < 0, danger: danger === true }
+  }
+  var named = function(key, list, out) {
+    return (list || []).map(function(name) {
+      return { label: str(name), key: key, name: str(name), shown: out !== "all" && (out || []).indexOf(str(name)) < 0 }
+    })
+  }
+  var sections = []
+  sections.push({ title: "Open in", rows: [[fixed("open.app", "HEY app"), fixed("open.tui", "Terminal"), fixed("open.browser", "Browser")]] })
+  sections.push({ title: "Move or mark", rows: [
+    moveTargets.map(function(target) { return fixed("move." + target, boxLabels[target]) }),
+    [fixed("mark.seen", "Seen / Unseen"), fixed("mark.ignore", "Ignore"), fixed("mark.spam", "Spam", true), fixed("mark.trash", "Trash", true)]
+  ] })
+  sections.push({ title: "Collection", rows: [named("hiddenMenuCollections", n.collections, h.collections).concat([fixed("collection.new", "New…")])] })
+  sections.push({ title: "Label", rows: [named("hiddenMenuLabels", n.labels, h.labels)], empty: "None yet: HEY makes them" })
+  sections.push({ title: "Bubble up", rows: [bubbleChoices.map(function(choice) { return fixed("bubble." + choice.when, choice.label) })
+    .concat([fixed("bubble.date", "Pick a date…")])] })
+  sections.push({ title: "Workflow", rows: [named("hiddenMenuWorkflows", n.workflows, h.workflows)], empty: "None yet" })
+  sections.push({ title: "Thread", rows: [[fixed("thread.share", "Copy share link"), fixed("thread.rename", "Rename…"), fixed("thread.note", "Add note…")]] })
+  return sections
+}
+
+// How many of the settings' switches are on, of how many.
+function menuSettingsCount(sections) {
+  var on = 0, all = 0
+  ;(sections || []).forEach(function(section) {
+    section.rows.forEach(function(row) { row.forEach(function(chip) { all++; if (chip.shown) on++ }) })
+  })
+  return { on: on, all: all }
 }
 
 // The entries a keyboard cursor can stop on: rows, and each chip of a chip row. Returns
@@ -377,7 +471,8 @@ function actionPlan(action, item, tab, extra) {
     if (moveTargets.indexOf(str(action.to)) < 0 || action.to === tabBox(tab) && tab !== "bubble") return null
     return { running: "Moving to " + boxLabels[action.to] + "…", done: "Moved to " + boxLabels[action.to],
       commands: [hey(["move", id, "--to=" + action.to])],
-      undo: { done: "Moved back", commands: restoreSteps(item, tab) }, drop: true }
+      undo: { done: "Moved back", commands: restoreSteps(item, tab) }, drop: true,
+      deliveryOffer: deliveryOffer(item, tab, action.to) }
   case "bubble":
     var flag = bubbleFlag(action.when)
     if (!flag) return null
@@ -660,6 +755,34 @@ function bubbleLocalTime(day, today) {
   return twelve + (minutes ? ":" + (minutes < 10 ? "0" : "") + minutes : "") + " " + suffix
 }
 
+// Where HEY delivers a contact's email (`hey contact deliver --to`), by box: Set Aside and
+// Reply Later are the Imbox's.
+var deliveryTargets = { imbox: "imbox", asidebox: "imbox", laterbox: "imbox", feedbox: "feed", trailbox: "papertrail" }
+
+// After a move to The Feed or Paper Trail (or out of them to the Imbox): the offer to send
+// the sender's future email there too, or null. Not for your own address (User), a sender
+// HEY gave no contact for, or a move that keeps it where their email goes already.
+function deliveryOffer(item, tab, to) {
+  if (!item || str(item.creatorId) === "" || str(item.creatorKind) === "User") return null
+  var target = deliveryTargets[str(to)]
+  var from = deliveryTargets[tabBox(tab)]
+  if (!target || !from || target === from) return null
+  if (target === "imbox" && str(to) !== "imbox") return null
+  return { contactId: str(item.creatorId), address: str(item.creatorAddress), name: str(item.creator),
+    accountId: str(item.accountId), to: target, from: from, toLabel: target === "imbox" ? "the Imbox" : boxLabels[str(to)] }
+}
+
+// Yes to that offer: HEY's per-contact setting, undone by setting it back to the box the
+// email came from (HEY cannot say what it was; that is the best guess).
+function deliveryPlan(offer) {
+  if (!offer || !offer.contactId || !offer.to) return null
+  var who = offer.address || offer.name || "them"
+  return { running: "Sending email from " + who + " to " + offer.toLabel + "…",
+    done: "Email from " + who + " now goes to " + offer.toLabel,
+    commands: [hey(["contact", "deliver", offer.contactId, "--to=" + offer.to])],
+    undo: { done: "Their email goes where it did", commands: [hey(["contact", "deliver", offer.contactId, "--to=" + offer.from])] } }
+}
+
 // A settings chip clicked: the workflows, collections or labels left out of the menu after
 // showing or hiding `name`. current: the names left out, or "all"; known: every name there
 // is now. All of them left out becomes "all", so one made later starts left out too; while
@@ -679,6 +802,12 @@ function toggledHidden(current, name, known) {
 if (typeof module !== "undefined") {
   module.exports = {
     toggledHidden: toggledHidden,
+    withoutChoices: withoutChoices,
+    matchesFilter: matchesFilter,
+    menuSettings: menuSettings,
+    menuSettingsCount: menuSettingsCount,
+    deliveryOffer: deliveryOffer,
+    deliveryPlan: deliveryPlan,
     readerButtons: readerButtons,
     parseScreener: parseScreener,
     tabBox: tabBox,

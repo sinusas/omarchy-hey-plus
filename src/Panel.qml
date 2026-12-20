@@ -166,6 +166,14 @@ Panel {
 
   // Every workflow and collection name read so far, any account, for the settings page:
   // { workflows: [...], collections: [...] }, sorted.
+  // What the settings leave out of the row menu, as RowMenu.menuEntries takes it.
+  readonly property var menuHidden: ({ workflows: service.hiddenMenuWorkflows, collections: service.hiddenMenuCollections,
+    labels: service.hiddenMenuLabels, choices: service.hiddenMenuChoices })
+  // The settings' copy of the menu (RowMenu.menuSettings), folded shut until Choose….
+  readonly property var menuSettings: RowMenu.menuSettings(menuLookupNames, menuHidden)
+  readonly property var menuSettingsCount: RowMenu.menuSettingsCount(menuSettings)
+  property bool menuChoicesOpen: false
+
   readonly property var menuLookupNames: {
     var names = { workflows: [], collections: [], labels: [] }
     var all = service.actions.lookups
@@ -181,9 +189,11 @@ Panel {
         if (names.labels.indexOf(String(label.name)) < 0) names.labels.push(String(label.name))
       })
     }
-    names.workflows.sort()
-    names.collections.sort()
-    names.labels.sort()
+    // "Trip 2" before "Trip 10", case ignored.
+    var byName = function(a, b) { return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }) }
+    names.workflows.sort(byName)
+    names.collections.sort(byName)
+    names.labels.sort(byName)
     return names
   }
 
@@ -210,6 +220,7 @@ Panel {
   }
 
   onSettingsOpenChanged: if (settingsOpen) {
+    menuChoicesOpen = false
     rowCard.close()
     loadMenuLookups()
   }
@@ -217,6 +228,12 @@ Panel {
   // Shows or hides one workflow, collection or label in the row menu (key: hiddenMenuWorkflows,
   // hiddenMenuCollections or hiddenMenuLabels).
   function toggleMenuName(key, name) {
+    if (key === "hiddenMenuChoices") {
+      var choices = service.hiddenMenuChoices.filter(function(entry) { return entry !== name })
+      if (choices.length === service.hiddenMenuChoices.length) choices.push(name)
+      root.persistSettings({ hiddenMenuChoices: choices.length > 0 ? choices : undefined })
+      return
+    }
     var current = key === "hiddenMenuWorkflows" ? service.hiddenMenuWorkflows
       : key === "hiddenMenuLabels" ? service.hiddenMenuLabels : service.hiddenMenuCollections
     var known = key === "hiddenMenuWorkflows" ? menuLookupNames.workflows
@@ -396,8 +413,8 @@ Panel {
     persistSettings({ notify: !service.notify })
   }
 
-  readonly property var settingsDropdowns: [openButtonDropdown, barIconDropdown, openOnDropdown, factsDropdown, searchDelayDropdown, searchKeepDropdown]
-  readonly property bool settingsDropdownOpen: openButtonDropdown.popupOpen || barIconDropdown.popupOpen || openOnDropdown.popupOpen
+  readonly property var settingsDropdowns: [openActionDropdown, barIconDropdown, openOnDropdown, factsDropdown, searchDelayDropdown, searchKeepDropdown]
+  readonly property bool settingsDropdownOpen: openActionDropdown.popupOpen || barIconDropdown.popupOpen || openOnDropdown.popupOpen
     || factsDropdown.popupOpen || searchDelayDropdown.popupOpen || searchKeepDropdown.popupOpen
 
   function showSettings(open) {
@@ -800,7 +817,8 @@ Panel {
         ? Math.max(fixedContent.implicitHeight + notificationContent.implicitHeight + Style.space(12),
             fixedContent.implicitHeight + Style.space(8) + rowCard.implicitHeight)
         : fixedContent.implicitHeight + notificationContent.implicitHeight + Style.space(12),
-      Style.space(rowCard.active ? 760 : 600))
+      // More… under the thread may use the whole screen, so the menu need not scroll.
+      Style.space(rowCard.menuOverReader ? 4000 : rowCard.active ? 760 : 600))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -1220,6 +1238,73 @@ Panel {
               onTriggered: service.search(searchField.text)
             }
           }
+
+          // After a move to The Feed or Paper Trail: send this sender's future email there
+          // too? (HEY's per-contact setting; Z undoes a Yes.)
+          Rectangle {
+            id: deliveryOfferBar
+            readonly property var offer: service.deliveryOffer
+            visible: offer !== null && !root.needsSetup
+            width: parent.width
+            height: visible ? deliveryOfferText.implicitHeight + Style.space(14) : 0
+            color: "transparent"
+            border.color: Qt.alpha(Commons.Color.accent, 0.6)
+            border.width: Math.max(1, Style.normalBorderWidth)
+            radius: Style.cornerRadius
+
+            Text {
+              id: deliveryOfferText
+              anchors.left: parent.left
+              anchors.right: deliveryOfferButtons.left
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(8)
+              anchors.rightMargin: Style.space(8)
+              text: !deliveryOfferBar.offer ? ""
+                : "Always send email from " + (deliveryOfferBar.offer.address || deliveryOfferBar.offer.name)
+                  + " to " + deliveryOfferBar.offer.toLabel + "?"
+              textFormat: Text.PlainText
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.WrapAnywhere
+            }
+
+            Row {
+              id: deliveryOfferButtons
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.rightMargin: Style.space(6)
+              spacing: Style.space(4)
+
+              Button {
+                text: "Yes"
+                tooltipText: "Their future email goes there too (Z undoes it)"
+                foreground: root.foreground
+                background: "transparent"
+                accent: Commons.Color.accent
+                bordered: true
+                fontFamily: root.fontFamily
+                fontSize: Style.font.bodySmall
+                horizontalPadding: Style.space(8)
+                verticalPadding: Style.space(1)
+                onClicked: service.answerDelivery(true)
+              }
+
+              Button {
+                text: "No"
+                tooltipText: "Just this email"
+                foreground: root.foreground
+                background: "transparent"
+                accent: Commons.Color.accent
+                bordered: true
+                fontFamily: root.fontFamily
+                fontSize: Style.font.bodySmall
+                horizontalPadding: Style.space(8)
+                verticalPadding: Style.space(1)
+                onClicked: service.answerDelivery(false)
+              }
+            }
+          }
         }
 
         Flickable {
@@ -1542,8 +1627,7 @@ Panel {
         onYChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         onModeChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         actions: service.actions
-        hiddenMenuItems: ({ workflows: service.hiddenMenuWorkflows, collections: service.hiddenMenuCollections,
-          labels: service.hiddenMenuLabels })
+        hiddenMenuItems: root.menuHidden
         openButtonAction: service.openButtonAction
         foreground: root.foreground
         dim: root.dim
@@ -1651,7 +1735,7 @@ Panel {
               spacing: Style.space(6)
 
               Text {
-                text: "OPEN EMAILS IN"
+                text: "OPEN IN HEY WITH"
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -1670,6 +1754,7 @@ Panel {
                 onChanged: function(value) {
                   root.persistSettings({
                     openAction: value,
+                    openButtonAction: undefined,
                     toastClickAction: undefined,
                     emailClickAction: undefined
                   })
@@ -1679,36 +1764,6 @@ Panel {
               }
             }
 
-            Column {
-              width: parent.width
-              spacing: Style.space(6)
-
-              Text {
-                text: "THE ↗ BUTTON OPENS IN"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-
-              PlainTextDropdown {
-                id: openButtonDropdown
-                width: parent.width
-                showLabel: false
-                options: [
-                  { value: "app", label: "HEY App" },
-                  { value: "tui", label: "HEY Terminal UI" },
-                  { value: "browser", label: "Browser" }
-                ]
-                foreground: root.foreground
-                background: Commons.Color.popups.background
-                accent: Commons.Color.accent
-                fontFamily: root.fontFamily
-                onChanged: function(value) { root.persistSettings({ openButtonAction: value }) }
-
-                Binding on value { value: String(service.openButtonAction) }
-              }
-            }
 
             Column {
               width: parent.width
@@ -1920,65 +1975,110 @@ Panel {
               }
             }
 
-            // Which workflows and collections the row menu (More…) lists.
+            // What the row menu (More…) offers: a copy of the menu, every chip a switch,
+            // folded shut behind Choose….
             Column {
               width: parent.width
               spacing: Style.space(6)
 
-              Text {
-                text: "IN THE MORE… MENU"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
+              Item {
+                width: parent.width
+                implicitHeight: Math.max(menuSettingsTitle.implicitHeight, menuChoicesButton.implicitHeight)
+
+                Text {
+                  id: menuSettingsTitle
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: "IN THE MORE… MENU"
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+
+                Text {
+                  anchors.right: menuChoicesButton.left
+                  anchors.rightMargin: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: root.menuSettingsCount.on === root.menuSettingsCount.all ? "everything"
+                    : root.menuSettingsCount.on + " of " + root.menuSettingsCount.all
+                  textFormat: Text.PlainText
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+
+                Button {
+                  id: menuChoicesButton
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: root.menuChoicesOpen ? "Done" : "Choose…"
+                  foreground: root.foreground
+                  background: "transparent"
+                  accent: Commons.Color.accent
+                  bordered: true
+                  fontFamily: root.fontFamily
+                  fontSize: Style.font.caption
+                  horizontalPadding: Style.space(7)
+                  verticalPadding: Style.space(1)
+                  onClicked: root.menuChoicesOpen = !root.menuChoicesOpen
+                }
               }
 
               Repeater {
-                model: [
-                  { key: "hiddenMenuWorkflows", label: "Workflows", names: root.menuLookupNames.workflows,
-                    hidden: service.hiddenMenuWorkflows },
-                  { key: "hiddenMenuCollections", label: "Collections", names: root.menuLookupNames.collections,
-                    hidden: service.hiddenMenuCollections },
-                  { key: "hiddenMenuLabels", label: "Labels", names: root.menuLookupNames.labels,
-                    hidden: service.hiddenMenuLabels }
-                ]
+                model: root.menuChoicesOpen ? root.menuSettings : []
 
                 Column {
-                  id: lookupGroup
+                  id: menuSection
                   required property var modelData
                   width: parent.width
                   spacing: Style.space(3)
 
                   Text {
-                    text: lookupGroup.modelData.label + (lookupGroup.modelData.names.length === 0 ? ": none yet" : "")
+                    text: menuSection.modelData.title.toUpperCase()
                     color: root.foreground
                     font.family: root.fontFamily
-                    font.pixelSize: Style.font.bodySmall
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
                   }
 
-                  Flow {
-                    width: parent.width
-                    spacing: Style.space(4)
+                  Text {
+                    visible: menuSection.modelData.rows[0].length === 0
+                    text: menuSection.modelData.empty || ""
+                    color: root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                  }
 
-                    Repeater {
-                      model: lookupGroup.modelData.names
+                  Repeater {
+                    model: menuSection.modelData.rows
 
-                      Button {
-                        required property var modelData
-                        readonly property bool shown: lookupGroup.modelData.hidden !== "all"
-                          && lookupGroup.modelData.hidden.indexOf(modelData) < 0
-                        text: (shown ? "✓ " : "") + modelData
-                        selected: shown
-                        tooltipText: shown ? "In the menu: click to leave it out" : "Left out: click to show it"
-                        foreground: root.foreground
-                        background: "transparent"
-                        accent: Commons.Color.accent
-                        bordered: true
-                        fontFamily: root.fontFamily
-                        fontSize: Style.font.bodySmall
-                        horizontalPadding: Style.space(7)
-                        verticalPadding: Style.space(2)
-                        onClicked: root.toggleMenuName(lookupGroup.modelData.key, modelData)
+                    Flow {
+                      id: menuSettingsRow
+                      required property var modelData
+                      visible: modelData.length > 0
+                      width: parent.width
+                      spacing: Style.space(4)
+
+                      Repeater {
+                        model: menuSettingsRow.modelData
+
+                        Button {
+                          required property var modelData
+                          text: modelData.label
+                          selected: modelData.shown
+                          opacity: modelData.shown ? 1 : 0.45
+                          tooltipText: modelData.shown ? "In the menu: click to leave it out" : "Left out: click to show it"
+                          foreground: modelData.danger ? root.urgent : root.foreground
+                          background: "transparent"
+                          accent: Commons.Color.accent
+                          bordered: true
+                          fontFamily: root.fontFamily
+                          fontSize: Style.font.bodySmall
+                          horizontalPadding: Style.space(7)
+                          verticalPadding: Style.space(2)
+                          onClicked: root.toggleMenuName(modelData.key, modelData.name)
+                        }
                       }
                     }
                   }
@@ -1986,8 +2086,9 @@ Panel {
               }
 
               Text {
+                visible: root.menuChoicesOpen
                 width: parent.width
-                text: "A section goes from the menu when you leave all of it out; one made later then starts left out too. While any is in, new ones start in."
+                text: "Click a choice to leave it out (dimmed) or bring it back; the keys still work. A section goes when you leave all of it out. With every collection, label or workflow left out, one made later starts left out too; while any is in, new ones start in."
                 textFormat: Text.PlainText
                 color: root.dim
                 font.family: root.fontFamily

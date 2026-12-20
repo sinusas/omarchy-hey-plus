@@ -58,7 +58,9 @@ Item {
   property var _myAddresses: null
   property double _myAddressesAt: 0
   // The panel's other settings (its settings page; keys in shell.json).
-  readonly property string openButtonAction: choiceSetting("openButtonAction", "app", ["app", "tui", "browser"])
+  // One setting for every way out to HEY (a notification's click, the reader's ↗, More…'s
+  // Open in): openAction. The ↗ button had its own before.
+  readonly property string openButtonAction: openAction
   readonly property string barIcon: choiceSetting("barIcon", "hey", ["hey", "email", "email-outline", "inbox", "mailbox", "at", "wave"])
   readonly property var hiddenTabs: {
     var value = setting("hiddenTabs", [])
@@ -69,6 +71,8 @@ Item {
   readonly property var hiddenMenuWorkflows: hiddenNames(setting("hiddenMenuWorkflows", []))
   readonly property var hiddenMenuCollections: hiddenNames(setting("hiddenMenuCollections", []))
   readonly property var hiddenMenuLabels: hiddenNames(setting("hiddenMenuLabels", []))
+  // The menu's fixed choices left out (RowMenu chip `choice` ids: open.app, thread.note, …).
+  readonly property var hiddenMenuChoices: stringList(setting("hiddenMenuChoices", []))
   readonly property string openOn: choiceSetting("openOn", "last", ["last", "new"])
   readonly property string factsLine: choiceSetting("factsLine", "rotate", ["rotate", "first", "latest", "off"])
   readonly property int searchDelayMs: Number(choiceSetting("searchDelayMs", "600", ["300", "600", "1000", "1500"]))
@@ -176,6 +180,9 @@ Item {
     var choices = ["app", "tui", "browser"]
     var configured = String(setting("openAction", ""))
     if (choices.indexOf(configured) !== -1) return configured
+    // Before the two were one: the ↗ button's own choice, set only by someone who chose it.
+    var button = String(setting("openButtonAction", ""))
+    if (choices.indexOf(button) !== -1) return button
     var toast = String(setting("toastClickAction", ""))
     var email = String(setting("emailClickAction", ""))
     return toast === email && choices.indexOf(toast) !== -1 ? toast : "tui"
@@ -352,6 +359,7 @@ Item {
     _glanceRetried = ({})
     _glanceRetryBoxes = []
     rowActions.forgetAccountData()
+    clearDeliveryOffer()
   }
 
   function startWatch(resumeRateLimited) {
@@ -588,6 +596,32 @@ Item {
   // The row menu's actions (RowActions.qml), and what they ask of the service:
   // the status line, and a row's change shown before HEY answers.
   property alias actions: rowActions
+
+  // After a move to The Feed or Paper Trail: "always send their email there?" under the
+  // panel's header (RowMenu.deliveryOffer), until answered, undone, or 30 s pass.
+  property var deliveryOffer: null
+
+  Timer {
+    id: deliveryOfferTimer
+    interval: 30000
+    onTriggered: root.deliveryOffer = null
+  }
+
+  function offerDelivery(offer) {
+    deliveryOffer = offer || null
+    if (deliveryOffer) deliveryOfferTimer.restart()
+  }
+
+  function clearDeliveryOffer() {
+    deliveryOfferTimer.stop()
+    deliveryOffer = null
+  }
+
+  function answerDelivery(yes) {
+    var offer = deliveryOffer
+    clearDeliveryOffer()
+    if (yes && offer) rowActions.runDelivery(offer)
+  }
 
   function holdActionStatus(text) {
     actionStatusTimer.stop()

@@ -50,7 +50,11 @@ FocusScope {
     : tab === "bubble" ? " · Bubble Up" : tab === "feed" ? " · The Feed" : tab === "trail" ? " · Paper Trail"
     : tab === "screener" ? " · Screener" : tab === "search" ? " · search result" : ""
   readonly property var lookups: actions && item ? actions.lookupsFor(item.accountId) : ({ collections: [], labels: [], workflows: [] })
-  readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read", hiddenMenuItems) : []
+  // A long collection or label row opened by its "+N more…": section -> true; and what its
+  // filter box holds (hides chips, the menu is not rebuilt, so the box keeps the keys).
+  property var openedRows: ({})
+  property var rowFilters: ({})
+  readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read", hiddenMenuItems, openedRows) : []
 
   // "open" choices: the panel closes first (Panel.openThenClose).
   signal openRequested(var item, string via)
@@ -72,7 +76,7 @@ FocusScope {
     item = target
     tab = String(inTab || "")
     spamArmed = false
-    if (from !== "keep") menuFrom = origin(from) === "read" ? "read" : ""
+    if (from !== "keep") { menuFrom = origin(from) === "read" ? "read" : ""; openedRows = ({}); rowFilters = ({}) }
     mode = "menu"
     if (actions) actions.loadLookups(target.accountId)
     var stop = RowMenu.firstStopInSection(entries, section || "")
@@ -145,6 +149,13 @@ FocusScope {
       return
     }
     if (kind === "undo") { if (actions) actions.undoLast(); return }
+    if (kind === "moreChips") {
+      var rows = {}
+      for (var key in openedRows) rows[key] = openedRows[key]
+      rows[String(action.section)] = true
+      openedRows = rows
+      return
+    }
     // Opening it elsewhere marks it seen there (Service.openNotification).
     if (kind === "open") { openRequested(item, action.via); close(); return }
     if (kind === "read") { openReader(item, tab); return }
@@ -169,6 +180,21 @@ FocusScope {
     if (kind === "screenOut" && !spamArmed) { spamArmed = true; return }
     if (actions) actions.run(action, item, tab)
     close()
+  }
+
+  function setRowFilter(section, text) {
+    var filters = {}
+    for (var key in rowFilters) filters[key] = rowFilters[key]
+    filters[String(section)] = String(text)
+    rowFilters = filters
+  }
+
+  // The first chip of a row the filter box lets through (Enter or ↓ from the box).
+  function firstShownChip(entryIndex) {
+    var entry = entries[entryIndex]
+    var chips = entry && entry.chips || []
+    for (var c = 0; c < chips.length; c++) if (RowMenu.matchesFilter(chips[c], rowFilters[entry.filter])) return c
+    return 0
   }
 
   function current() {
@@ -620,6 +646,29 @@ FocusScope {
                 elide: Text.ElideRight
               }
 
+              // An opened long row: a filter box first (Esc or ↓ back to the chips).
+              TextField {
+                id: rowFilter
+                visible: entryItem.modelData.filter !== undefined
+                width: visible ? Style.space(150) : 0
+                height: visible ? implicitHeight : 0
+                placeholderText: "Filter " + (entryItem.modelData.filter === "label" ? "labels" : "collections") + "…"
+                foreground: root.foreground
+                accent: root.accent
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                Component.onCompleted: if (entryItem.modelData.filter !== undefined) { text = root.rowFilters[entryItem.modelData.filter] || ""; forceActiveFocus() }
+                onTextChanged: if (entryItem.modelData.filter !== undefined) root.setRowFilter(entryItem.modelData.filter, text)
+                Keys.onPressed: function(event) {
+                  if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    root.cursorEntry = entryItem.index
+                    root.cursorChip = root.firstShownChip(entryItem.index)
+                    root.forceActiveFocus()
+                    event.accepted = true
+                  }
+                }
+              }
+
               Repeater {
                 model: entryItem.isChips ? entryItem.modelData.chips : []
 
@@ -628,6 +677,7 @@ FocusScope {
                   required property var modelData
                   required property int index
                   readonly property bool armed: modelData.action.kind === "spam" && root.spamArmed
+                  visible: entryItem.modelData.filter === undefined || RowMenu.matchesFilter(modelData, root.rowFilters[entryItem.modelData.filter])
                   text: (modelData.checked ? "✓ " : "") + (armed ? "Sure? Spam" : modelData.label)
                   selected: modelData.checked === true || armed
                   hasCursor: root.cursorEntry === entryItem.index && root.cursorChip === index

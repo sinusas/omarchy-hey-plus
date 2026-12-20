@@ -440,3 +440,57 @@ test("the facts line can hold one fact still: the new count, or who wrote last",
   assert.equal(LiveFacts.latestFact({ imbox: [] }), "")
   assert.deepEqual(LiveFacts.liveFacts({ imbox, nowMs: now }).slice(0, 2), ["1 new email in the Imbox", "Latest: Sam, 1 h ago"])
 })
+
+test("the settings can leave out any fixed choice; an emptied row and its heading go", () => {
+  const menu = labels(RowMenu.menuEntries(item(), "unread", lookups, false,
+    { choices: ["open.app", "open.tui", "open.browser", "thread.rename", "mark.spam"] }))
+  assert.ok(!menu.includes("# Open in"))
+  assert.ok(menu.includes("Seen | Ignore | Trash"))
+  assert.equal(menu[menu.length - 1], "Copy share link | Add note…")
+  // The big first row is not one of them.
+  assert.equal(menu[0], "Reply… | Forward… | Mark seen")
+})
+
+test("the settings' copy of the menu: every chip a switch, with the named ones by setting", () => {
+  const sections = RowMenu.menuSettings({ workflows: ["Action"], collections: ["Road Trips"], labels: [] },
+    { choices: ["thread.note"], collections: "all" })
+  assert.deepEqual(sections.map(s => s.title), ["Open in", "Move or mark", "Collection", "Label", "Bubble up", "Workflow", "Thread"])
+  const collection = sections[2].rows[0]
+  assert.deepEqual(collection.map(c => [c.label, c.key, c.shown]), [["Road Trips", "hiddenMenuCollections", false], ["New…", "hiddenMenuChoices", true]])
+  assert.equal(sections[6].rows[0][2].shown, false)
+  assert.equal(sections[1].rows[1][2].danger, true)
+  assert.deepEqual(RowMenu.menuSettingsCount(sections), { on: 20, all: 22 })
+})
+
+test("past eight, a label row shows the checked ones first and +N more…, which opens all with a filter", () => {
+  const many = { labels: Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), name: "Probe " + (i + 1) })) }
+  const it = item({ labels: [{ id: "11", name: "Probe 11" }] })
+  const folded = RowMenu.menuEntries(it, "unread", many).find(e => e.section === "label" && e.chips)
+  assert.equal(folded.chips.length, 9)
+  assert.equal(folded.chips[0].label, "Probe 11")
+  assert.deepEqual(folded.chips[8].action, { kind: "moreChips", section: "label" })
+  assert.equal(folded.chips[8].label, "+4 more…")
+  const opened = RowMenu.menuEntries(it, "unread", many, false, {}, { label: true }).find(e => e.section === "label" && e.chips)
+  assert.equal(opened.chips.length, 12)
+  assert.equal(opened.filter, "label")
+  assert.ok(RowMenu.matchesFilter({ label: "Probe 11" }, "be 1"))
+  assert.ok(!RowMenu.matchesFilter({ label: "Probe 2" }, "11"))
+  assert.ok(RowMenu.matchesFilter({ label: "New…", choice: "collection.new" }, "zzz"))
+})
+
+test("a move to The Feed or Paper Trail offers to send the sender's email there from now on", () => {
+  const from = item({ creatorId: "42", creatorAddress: "news@example.com", creatorKind: "Person", accountId: "a1" })
+  const plan = RowMenu.actionPlan({ kind: "move", to: "feedbox" }, from, "unread")
+  assert.deepEqual(plan.deliveryOffer, { contactId: "42", address: "news@example.com", name: from.creator,
+    accountId: "a1", to: "feed", from: "imbox", toLabel: "The Feed" })
+  const yes = RowMenu.deliveryPlan(plan.deliveryOffer)
+  assert.equal(yes.done, "Email from news@example.com now goes to The Feed")
+  assert.deepEqual(yes.commands[0].slice(-4), ["contact", "deliver", "42", "--to=feed"])
+  assert.deepEqual(yes.undo.commands[0].slice(-4), ["contact", "deliver", "42", "--to=imbox"])
+  // Back to the Imbox from Paper Trail: offered too; Set Aside is the Imbox's; not your own.
+  assert.equal(RowMenu.deliveryOffer(from, "trail", "imbox").to, "imbox")
+  assert.equal(RowMenu.deliveryOffer(from, "unread", "asidebox"), null)
+  assert.equal(RowMenu.deliveryOffer(from, "feed", "feedbox"), null)
+  assert.equal(RowMenu.deliveryOffer(Object.assign({}, from, { creatorKind: "User" }), "unread", "feedbox"), null)
+  assert.equal(RowMenu.deliveryOffer(Object.assign({}, from, { creatorId: "" }), "unread", "feedbox"), null)
+})

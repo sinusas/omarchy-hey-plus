@@ -121,9 +121,14 @@ in its own panel under the thread, so the email stays in view. Its **×** (or Es
 
 Every tab's menu has Open in; Move or mark (the other boxes, then Seen, Ignore, Spam and Trash);
 your collections; your labels (once you have some); Bubble up; your workflows; and Copy share link,
-Rename… and Add note…. The settings choose which workflows, collections and labels it lists: with
-all of a kind left out, one made later starts left out too. Moving an email moves only that thread;
-where a sender's next email goes is HEY's per-contact setting.
+Rename… and Add note…. Past eight collections or labels, a row shows the checked ones first and
+**+N more…**, which opens the whole row with a filter box. In the settings, **Choose…** shows a copy
+of the menu where every choice switches on or off (the keys still work); with every collection,
+label or workflow left out, one made later starts left out too.
+
+Moving an email to The Feed or Paper Trail (or from them back to the Imbox) moves only that thread.
+A bar under the tabs then asks **Always send email from *address* there?** **Yes** sets HEY's
+per-contact delivery (`hey contact deliver`; **Z** undoes it), **No** or 30 seconds leaves it.
 Opened from the list, the menu sits at the bottom of the panel with that email
 in view above, and the three most-used actions for that tab are big buttons at its top, such as
 Reply, Forward and Mark seen in New. **×** at its top right (or Esc) closes it.
@@ -201,8 +206,7 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | Setting | Key | Choices (default first) |
 |---|---|---|
 | Notifications | `notify` | off, on |
-| Open emails in | `openAction` | HEY terminal app (`tui`), HEY app (`app`), browser |
-| The reader's ↗ opens in | `openButtonAction` | HEY app, terminal app, browser |
+| Open in HEY with | `openAction` | where a notification's click, the reader's ↗ and Open in go: HEY terminal app (`tui`), HEY app (`app`), browser (an older `openButtonAction` is read when this is unset) |
 | Bar icon | `barIcon` | HEY logo (`hey`), `email`, `email-outline`, `inbox`, `mailbox`, `at`, `wave` |
 | Open the panel on | `openOn` | the last tab (`last`), New (`new`) |
 | Line under HEY | `factsLine` | rotating facts (`rotate`), just the new email count (`first`), just who wrote last (`latest`), none (`off`) |
@@ -210,6 +214,7 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | Keep a search for next time | `searchKeepMinutes` | 5 minutes, 0 (start empty), 30, -1 (always) |
 | Tabs | `hiddenTabs` | which of Set Aside, Reply Later, Bubble Up, The Feed, Paper Trail and Screener to hide |
 | In the More… menu | `hiddenMenuWorkflows`, `hiddenMenuCollections`, `hiddenMenuLabels` | workflow, collection and label names to leave out of the row menu, or `"all"` (those made later too) |
+| | `hiddenMenuChoices` | the menu's fixed choices to leave out: `open.app`, `move.feedbox`, `mark.spam`, `bubble.date`, `thread.note`, … |
 | Also count as me | `meAlso` | extra addresses for `from:me` and `to:me`, separated by commas |
 | Not me | `meNot` | found addresses taken out of `me` (the × beside one), separated by commas |
 

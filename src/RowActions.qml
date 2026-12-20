@@ -153,6 +153,7 @@ Item {
       runSequence(plan.commands, accountId, function(ok, stdout, stderr) {
         if (ok) {
           service.flashActionStatus(plan.done || "Done")
+          if (!isUndo && plan.deliveryOffer) service.offerDelivery(plan.deliveryOffer)
           if (plan.screener) service.readScreener()
           if (!isUndo && plan.undo) setUndo({ plan: plan.undo, item: item })
           else if (!isUndo) clearUndo()
@@ -165,6 +166,11 @@ Item {
       })
     })
     return true
+  }
+
+  // Yes to "always send their email there?": HEY's contact setting, undoable like a move.
+  function runDelivery(offer) {
+    return runPlan(RowMenu.deliveryPlan(offer), { id: "", accountId: offer ? offer.accountId : "" })
   }
 
   function setUndo(entry) {
@@ -186,6 +192,8 @@ Item {
 
   // Z, Ctrl+Z or the panel's UNDO: a send still waiting is taken back first.
   function undoLast() {
+    // An undone move takes its "always send their email there?" with it.
+    service.clearDeliveryOffer()
     if (pendingSend !== null) {
       cancelSend()
       return true

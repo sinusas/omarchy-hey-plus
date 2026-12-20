@@ -644,6 +644,11 @@ function normalizeNotification(value, accountsById) {
     excerpt: cleanText(posting.summary || posting.note || "", remoteExcerptCharacterLimit),
     project: "",
     creator: creatorName,
+    // The sender as a HEY contact, for "always send their email there" after a move:
+    // its id, address, and kind (Person, Service; User is you).
+    creatorId: boundedString(creator.id === undefined || creator.id === null ? "" : creator.id, remoteIdCharacterLimit),
+    creatorAddress: cleanText(creator.email_address || "", remoteNameCharacterLimit),
+    creatorKind: cleanText(creator.contactable_type || "", remoteTypeCharacterLimit),
     initials: cleanText(creator.initials || "", remoteTypeCharacterLimit) || computeInitials(creatorName),
     type: cleanText(posting.entry_kind || posting.kind || "email", remoteTypeCharacterLimit),
     timestamp: timestamp,

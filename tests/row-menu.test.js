@@ -305,22 +305,38 @@ test("The Feed and Paper Trail tabs move from, and undo back to, their own box",
 })
 
 test("The reader's buttons: Set Aside and Reply Later move there, or out of their own tab", () => {
-  const labels = RowMenu.readerButtons("unread").map(b => b.label)
-  assert.deepEqual(labels, ["Reply", "Forward", "Set Aside", "Reply Later", "More…"])
-  const unread = RowMenu.readerButtons("unread")
-  assert.deepEqual(unread[2].action, { kind: "move", to: "asidebox" })
-  assert.equal(unread[2].checked, false)
-  const aside = RowMenu.readerButtons("aside")
-  assert.deepEqual(aside[2].action, { kind: "leaveBox" })
-  assert.equal(aside[2].checked, true)
-  assert.deepEqual(aside[3].action, { kind: "move", to: "laterbox" })
-  assert.equal(RowMenu.readerButtons("later")[3].checked, true)
-  assert.deepEqual(RowMenu.readerButtons()[4].action, { kind: "menu" })
+  const labels = RowMenu.readerButtons("unread", item()).map(b => b.label)
+  assert.deepEqual(labels, ["Reply", "Forward", "Mark seen", "Set Aside", "Reply Later", "More…"])
+  const unread = RowMenu.readerButtons("unread", item())
+  assert.deepEqual(unread[3].action, { kind: "move", to: "asidebox" })
+  assert.equal(unread[3].checked, false)
+  const aside = RowMenu.readerButtons("aside", item())
+  assert.deepEqual(aside[3].action, { kind: "leaveBox" })
+  assert.equal(aside[3].checked, true)
+  assert.deepEqual(aside[4].action, { kind: "move", to: "laterbox" })
+  assert.equal(RowMenu.readerButtons("later", item())[4].checked, true)
+  assert.deepEqual(RowMenu.readerButtons()[5].action, { kind: "menu" })
   // Every button's move is one the plans accept in that tab.
   for (const tab of ["unread", "previous", "aside", "later", "bubble", "feed", "trail"]) {
-    for (const button of RowMenu.readerButtons(tab).slice(2, 4)) {
+    for (const button of RowMenu.readerButtons(tab, item()).slice(2, 5)) {
       assert.notEqual(RowMenu.actionPlan(button.action, item(), tab), null, tab + " " + button.label)
     }
+  }
+})
+
+test("The reader's Mark seen follows the email and the tab", () => {
+  assert.deepEqual(RowMenu.readerButtons("unread", item())[2].action, { kind: "seen" })
+  assert.deepEqual(RowMenu.readerButtons("previous", item({ unread: false }))[2],
+    { label: "Mark unseen", tip: "Key: E", action: { kind: "unseen" } })
+  assert.deepEqual(RowMenu.readerButtons("bubble", item())[2].action, { kind: "pop" })
+})
+
+test("The menu from the reader leaves out the big first choices", () => {
+  for (const tab of ["unread", "aside", "later", "bubble"]) {
+    assert.equal(RowMenu.menuEntries(item(), tab, {})[0].big, true)
+    const fromReader = RowMenu.menuEntries(item(), tab, {}, true)
+    assert.ok(!fromReader.some(e => e.big), tab)
+    assert.equal(fromReader[0].heading, "Open in")
   }
 })
 

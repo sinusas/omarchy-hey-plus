@@ -114,13 +114,15 @@ right:
 - **Bubble** picks a day for it to come back.
 - **↗** opens it in HEY. A setting picks the HEY app, the terminal app or the browser.
 
-Under the thread are Reply, Forward, Set Aside, Reply Later and More… (the full menu).
+Under the thread are Reply, Forward, Mark seen (Pop in Bubble Up), Set Aside, Reply Later and
+More… (the full menu).
 
 ### The row menu
 
 Every tab's menu has Open in, Move to, Bubble up, your workflows and collections, Copy share link,
-Rename…, Add note…, Ignore, Spam and Trash. The three most-used actions for that tab are big
-buttons at the top, such as Reply, Forward and Mark seen in New. **←** at its top right (or Esc)
+Rename…, Add note…, Ignore, Spam and Trash. Opened from the list, the three most-used actions for
+that tab are big buttons at the top, such as Reply, Forward and Mark seen in New (from the reader
+its own buttons are those). **←** at its top right (or Esc)
 goes back to the email or the list.
 
 Reply and Forward open a small typing box. A reply shows who it will go to before you send it, and

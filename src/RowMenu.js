@@ -44,9 +44,10 @@ var shortcuts = {
   "z": { kind: "undo" }
 }
 
-// The reader's buttons (ThreadReader.qml). Set Aside and Reply Later move the email there;
-// in that tab the button is checked and takes it back out. More… opens the row menu.
-function readerButtons(tab) {
+// The reader's buttons (ThreadReader.qml). Mark seen (unseen once it is; Pop in Bubble Up)
+// is E's action. Set Aside and Reply Later move the email there; in that tab the button is
+// checked and takes it back out. More… opens the row menu, without these (fromReader).
+function readerButtons(tab, item) {
   var t = str(tab)
   if (t === "screener") {
     return [
@@ -70,9 +71,13 @@ function readerButtons(tab) {
       tip: here ? "Take it out of " + label + " (back to the Imbox)" : "Move to " + label,
       action: here ? { kind: "leaveBox" } : { kind: "move", to: box } }
   }
+  var seen = t === "bubble" ? { label: "Pop", tip: "Pop the bubble (key: E)", action: { kind: "pop" } }
+    : item && !item.unread ? { label: "Mark unseen", tip: "Key: E", action: { kind: "unseen" } }
+    : { label: "Mark seen", tip: "Key: E", action: { kind: "seen" } }
   return [
     { label: "Reply", tip: "Key: ⇧R or Enter", action: { kind: "reply" } },
     { label: "Forward", tip: "Key: F", action: { kind: "forward" } },
+    seen,
     keep("asidebox", "Set Aside"),
     keep("laterbox", "Reply Later"),
     { label: "More…", tip: "Open in, move, bubble up, workflow, collection, share, trash… (key: M)", action: { kind: "menu" } }
@@ -115,8 +120,9 @@ function inCollection(item, collectionId) {
 
 // The menu: a flat list. Each entry is a heading ({ heading }), a plain row ({ label,
 // hint, action }) or a row of choices ({ label?, chips: [{ label, hint, action,
-// checked, danger }] }). `section` marks where V, C and W open it.
-function menuEntries(item, tab, lookups) {
+// checked, danger }] }). `section` marks where V, C and W open it. Opened from the reader
+// (fromReader), it leaves out the big first choices: the reader's own buttons are those.
+function menuEntries(item, tab, lookups, fromReader) {
   if (!item) return []
   var look = lookups || {}
   var entries = []
@@ -136,7 +142,7 @@ function menuEntries(item, tab, lookups) {
     top = [replyRow, forwardRow,
       { label: item.unread ? "Mark seen" : "Mark unseen", hint: "E", action: { kind: item.unread ? "seen" : "unseen" } }]
   }
-  entries.push({ big: true, chips: top })
+  if (fromReader !== true) entries.push({ big: true, chips: top })
 
   // Out of the panel: the menu is already in it (Enter on a row reads it here).
   entries.push({ heading: "Open in" })

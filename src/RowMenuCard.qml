@@ -45,7 +45,7 @@ FocusScope {
     : tab === "bubble" ? " · Bubble Up" : tab === "feed" ? " · The Feed" : tab === "trail" ? " · Paper Trail"
     : tab === "screener" ? " · Screener" : tab === "search" ? " · search result" : ""
   readonly property var lookups: actions && item ? actions.lookupsFor(item.accountId) : ({ collections: [], workflows: [] })
-  readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups) : []
+  readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read") : []
 
   // "open" choices: the panel closes first (Panel.openThenClose).
   signal openRequested(var item, string via)

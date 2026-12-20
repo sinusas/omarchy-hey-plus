@@ -373,7 +373,7 @@ Item {
       spacing: Style.space(4)
 
       Repeater {
-        model: RowMenu.readerButtons(root.tab)
+        model: RowMenu.readerButtons(root.tab, root.item)
 
         Button {
           required property var modelData

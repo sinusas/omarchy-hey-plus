@@ -44,6 +44,8 @@ Item {
   signal actionRequested(var action)
   // Keys pressed while a message's text has the focus (it keeps Ctrl+C and Ctrl+A).
   signal keyForwarded(var event)
+  // A message's text took the focus (a click to select some of it).
+  signal textFocused()
 
   implicitHeight: Math.min(maxHeight, Math.max(Style.space(120), flick.contentHeight)
     + (showButtons ? footer.implicitHeight + Style.space(8) : 0))
@@ -286,6 +288,7 @@ Item {
             font.pixelSize: Style.font.body
             onLinkActivated: function(link) { root.linkRequested(link) }
             onLinkHovered: function(link) { root.hoveredUrl = link }
+            onActiveFocusChanged: if (activeFocus) root.textFocused()
             Keys.onPressed: function(event) {
               var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
               if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_A)) return
@@ -329,6 +332,7 @@ Item {
             font.pixelSize: Style.font.bodySmall
             onLinkActivated: function(link) { root.linkRequested(link) }
             onLinkHovered: function(link) { root.hoveredUrl = link }
+            onActiveFocusChanged: if (activeFocus) root.textFocused()
             Keys.onPressed: function(event) {
               var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
               if (ctrl && (event.key === Qt.Key_C || event.key === Qt.Key_A)) return

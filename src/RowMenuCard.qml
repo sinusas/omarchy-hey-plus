@@ -744,6 +744,9 @@ FocusScope {
 
     ThreadReader {
       id: reader
+      objectName: "reader"
+      // The email's text has the keys now: a filter box left for it doesn't take them back.
+      onTextFocused: root.focusFilter = ""
       visible: root.mode === "read" || root.menuOverReader
       showButtons: root.mode === "read"
       anchors.left: parent.left

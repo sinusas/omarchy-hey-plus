@@ -168,6 +168,29 @@ TestCase {
     card.close()
   }
 
+  function test_a_filter_box_left_for_the_emails_text_does_not_take_the_keys_back() {
+    card.openReader({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread")
+    card.choose({ kind: "menu" })
+    verify(card.menuOverReader)
+    card.choose({ kind: "moreChips", section: "label" })
+    wait(50)
+    var field = testCase.Window.activeFocusItem
+    verify(inFilterBox())
+    keyClick(Qt.Key_Escape)
+    field.forceActiveFocus()
+    verify(inFilterBox())
+    // A click in the email's text (to select some) gives it the focus.
+    var reader = findChild(card, "reader")
+    verify(reader !== null)
+    reader.forceActiveFocus()
+    reader.textFocused()
+    verify(!inFilterBox())
+    fakeActions.lookups = ({ arrived: true })
+    wait(50)
+    verify(!inFilterBox(), "lists coming in leave the keys where they are")
+    card.close()
+  }
+
   function test_a_section_key_skips_chips_the_filter_hides() {
     card.openMenu({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread", "", "")
     card.choose({ kind: "moreChips", section: "collection" })

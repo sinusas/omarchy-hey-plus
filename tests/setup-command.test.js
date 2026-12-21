@@ -1,6 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } = require("node:fs")
+const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = require("node:fs")
 const { tmpdir } = require("node:os")
 const path = require("node:path")
 const { once } = require("node:events")
@@ -11,6 +11,7 @@ function setupFixture(run) {
   const runtimeDir = mkdtempSync(path.join(tmpdir(), "hey-setup-test-"))
   const binDir = path.join(runtimeDir, "bin")
   const completionLog = path.join(runtimeDir, "completion.log")
+  const readyPath = path.join(runtimeDir, "ready")
   mkdirSync(binDir)
 
   const ipc = path.join(binDir, "omarchy-shell")
@@ -21,10 +22,11 @@ function setupFixture(run) {
     ...process.env,
     PATH: binDir + path.delimiter + process.env.PATH,
     XDG_RUNTIME_DIR: runtimeDir,
-    SETUP_COMPLETION_LOG: completionLog
+    SETUP_COMPLETION_LOG: completionLog,
+    SETUP_READY: readyPath
   }
 
-  return Promise.resolve(run({ runtimeDir, completionLog, env })).finally(() => {
+  return Promise.resolve(run({ runtimeDir, completionLog, readyPath, env })).finally(() => {
     rmSync(runtimeDir, { recursive: true, force: true })
   })
 }
@@ -33,22 +35,15 @@ function setupLockDirectory(runtimeDir) {
   return path.join(runtimeDir, `io.github.sinusas.hey-plus-${process.getuid()}`, "setup-lock")
 }
 
-// Whether someone holds an flock on the path, read from /proc/locks. Probing with
-// `flock -n` took the lock for a moment, and a setup command starting just then found it
-// taken and exited as "already running" (the test then waited for a lock that never came).
-function lockHeld(lockPath) {
-  let inode
-  try { inode = statSync(lockPath).ino } catch { return false }
-  return readFileSync("/proc/locks", "utf8").split("\n").some(line => {
-    const fields = line.trim().split(/\s+/)
-    return fields[1] === "FLOCK" && fields.some(field => /^[0-9a-f]+:[0-9a-f]+:\d+$/.test(field) && field.endsWith(":" + inode))
-  })
-}
+// The command under test, run inside the lock: it says it holds it by writing a file.
+// (Probing with `flock -n` took the lock for a moment, and a setup command starting just
+// then exited as "already running"; /proc/locks is not readable in every sandbox.)
+const lockedCommand = 'touch "$SETUP_READY"; sleep 30'
 
-async function waitForLock(lockPath) {
+async function waitForLock(readyPath) {
   const deadline = Date.now() + 10000
   while (Date.now() < deadline) {
-    if (lockHeld(lockPath)) return
+    if (existsSync(readyPath)) return
     await new Promise(resolve => setTimeout(resolve, 10))
   }
   assert.fail("setup command did not acquire its lock")
@@ -124,13 +119,13 @@ test("setup lock rejects a runtime directory accessible to other users", async (
 })
 
 test("setup lock blocks concurrent runs and recovers after terminal termination", async () => {
-  await setupFixture(async ({ runtimeDir, completionLog, env }) => {
-    const command = Model.setupLaunchCommand("sleep 30", "io.github.sinusas.hey-plus")
+  await setupFixture(async ({ runtimeDir, completionLog, readyPath, env }) => {
+    const command = Model.setupLaunchCommand(lockedCommand, "io.github.sinusas.hey-plus")
     const first = spawn("bash", ["-c", command], { detached: true, env, stdio: "ignore" })
     const lockPath = setupLockDirectory(runtimeDir)
 
     try {
-      await waitForLock(lockPath)
+      await waitForLock(readyPath)
 
       const second = spawnSync("bash", ["-c", command], { encoding: "utf8", env })
       assert.equal(second.status, 75)
@@ -150,13 +145,13 @@ test("setup lock blocks concurrent runs and recovers after terminal termination"
 })
 
 test("setup lock recovers after termination that cannot report completion", async () => {
-  await setupFixture(async ({ runtimeDir, completionLog, env }) => {
-    const command = Model.setupLaunchCommand("sleep 30", "io.github.sinusas.hey-plus")
+  await setupFixture(async ({ runtimeDir, completionLog, readyPath, env }) => {
+    const command = Model.setupLaunchCommand(lockedCommand, "io.github.sinusas.hey-plus")
     const child = spawn("bash", ["-c", command], { detached: true, env, stdio: "ignore" })
     const lockPath = setupLockDirectory(runtimeDir)
 
     try {
-      await waitForLock(lockPath)
+      await waitForLock(readyPath)
       process.kill(-child.pid, "SIGKILL")
       const [exitCode, signal] = await once(child, "exit")
       assert.equal(exitCode, null)

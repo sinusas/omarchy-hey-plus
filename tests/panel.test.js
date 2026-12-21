@@ -75,3 +75,8 @@ test("the bar icon choices show their icons, and found addresses can be taken ou
   assert.match(panel, /function notMe\(address\)/)
   assert.match(panel, /onClicked: root\.persistSettings\(\{ meNot: undefined \}\)/)
 })
+
+test("prose wraps between words, not inside them", () => {
+  // Text.Wrap still breaks a word too long for a line (a long address) where it must.
+  assert.doesNotMatch(panel, /Text\.WrapAnywhere/)
+})

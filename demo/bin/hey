@@ -310,7 +310,7 @@ def main():
     args = sys.argv[1:]
 
     if args == ["--version"]:
-        print("hey version 1.2.0")
+        print("hey version 1.15.0")
     elif args == ["auth", "status", "--json"]:
         auth_status()
     elif args[:2] == ["setup", "--silent-success"] and all(a in ("--skip-omarchy", "--skip-agents") for a in args[2:]):

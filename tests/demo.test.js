@@ -46,7 +46,7 @@ test("demo CLI fixtures follow the production HEY contracts", () => {
   withState(stateDir => {
     const version = demo(["--version"], stateDir)
     assert.equal(version.status, 0, version.stderr)
-    assert.equal(version.stdout.trim(), "hey version 1.2.0")
+    assert.equal(version.stdout.trim(), "hey version 1.15.0")
 
     const auth = successfulJson(["auth", "status", "--json"], stateDir)
     assert.equal(auth.data.authenticated, true)

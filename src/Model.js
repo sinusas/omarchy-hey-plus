@@ -205,7 +205,9 @@ function isAuthError(code) {
   return value === "auth" || value === "auth_required"
 }
 
-var minimumCliVersion = "1.2.0"
+// The oldest release with every command the panel runs (checked 2026-12-20 against each
+// release's --help: `hey thread comment` came in 1.11.0, `hey contact deliver` in 1.8.0).
+var minimumCliVersion = "1.11.0"
 var cliTooOldMessage = "HEY CLI " + minimumCliVersion + " or newer is required (omarchy-mise-install github:basecamp/hey-cli hey)"
 
 // The probe answers three questions in one process — is the CLI there, is it

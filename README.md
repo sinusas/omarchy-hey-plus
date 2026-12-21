@@ -48,8 +48,8 @@ All screenshots use demo mode's made-up accounts and email (see [Demo mode](#dem
 
 - Omarchy with shell plugin support.
 - A HEY account.
-- The [HEY CLI](https://github.com/basecamp/hey-cli). The panel offers to install it if it's
-  missing, then walks you through signing in.
+- The [HEY CLI](https://github.com/basecamp/hey-cli), 1.11.0 or newer. The panel offers to install
+  it if it's missing, then walks you through signing in.
 
 ## Install
 

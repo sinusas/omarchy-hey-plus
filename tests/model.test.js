@@ -300,7 +300,7 @@ test("cliTooOld recognizes a CLI without hey watch, hey box --account or --event
   assert.equal(Model.cliTooOld("", '{"ok":false,"error":"unknown flag: --account","code":"usage"}'), true)
   assert.equal(Model.cliTooOld("", '{"ok":false,"error":"unknown event \\"new\\" — pass any of added, updated, deleted","code":"usage"}'), true)
   assert.equal(Model.cliTooOld("", '{"ok":false,"error":"network error","code":"network"}'), false)
-  assert.match(Model.cliTooOldMessage, /1\.2\.0/)
+  assert.match(Model.cliTooOldMessage, /1\.11\.0/)
 })
 
 test("probeCommand asks for the version ahead of the auth status through a bounded capture", () => {
@@ -328,7 +328,10 @@ test("cliVersionTooOld holds a release below the minimum against the CLI, and no
   assert.equal(Model.cliVersionTooOld("0.10.0"), true)
   assert.equal(Model.cliVersionTooOld("1.0.0"), true)
   assert.equal(Model.cliVersionTooOld("1.1.0"), true)
-  assert.equal(Model.cliVersionTooOld("1.2.0"), false)
+  assert.equal(Model.cliVersionTooOld("1.2.0"), true)
+  assert.equal(Model.cliVersionTooOld("1.10.1"), true)
+  assert.equal(Model.cliVersionTooOld("1.11.0"), false)
+  assert.equal(Model.cliVersionTooOld("1.15.0"), false)
   assert.equal(Model.cliVersionTooOld("dev"), false)
   assert.equal(Model.cliVersionTooOld(""), false)
 })

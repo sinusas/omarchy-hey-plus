@@ -1196,7 +1196,7 @@ Panel {
             TextField {
               id: searchField
               width: parent.width
-              placeholderText: "Search  ·  from:me  to:name  has:pdf"
+              placeholderText: "Search  ·  from:me  to:name  has:pdf  label:name"
               foreground: root.foreground
               accent: Commons.Color.accent
               font.family: root.fontFamily

@@ -1,6 +1,6 @@
 // The panel's search (the Search tab). Typed text becomes `hey search` commands;
 // from: and to: take a name or address ("me": any of your own addresses), has: an
-// attachment kind. Results are threads, read-only apart from reply and forward.
+// attachment kind, label: a label's name (in quotes when it has spaces). Results are threads, read-only apart from reply and forward.
 
 var resultLimit = 50
 // At most this many `hey search` calls for one query ("me" is one call per address).
@@ -23,10 +23,10 @@ var hasHint = "has: attachment, image, pdf, invite, doc, sheet, slides, media or
 function str(value) { return value === undefined || value === null ? "" : String(value) }
 
 // "from:me to:\"Priya Patel\" has:pdf ferry times" →
-// { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", error: "" }.
+// { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", label: "", error: "" }.
 // A key with no value yet (still typing "from:") is left out; so is an unfinished quote.
 function parseQuery(input) {
-  var out = { text: "", from: "", to: "", has: "", error: "" }
+  var out = { text: "", from: "", to: "", has: "", label: "", error: "" }
   var words = []
   var re = /(\w+):("([^"]*)"?|\S*)|"([^"]*)"?|\S+/g
   var s = str(input).slice(0, 300)
@@ -35,7 +35,7 @@ function parseQuery(input) {
     if (m[1] !== undefined) {
       var key = m[1].toLowerCase()
       var value = (m[3] !== undefined ? m[3] : m[2]).trim()
-      if (key === "from" || key === "to") {
+      if (key === "from" || key === "to" || key === "label") {
         if (value !== "") out[key] = value
         continue
       }
@@ -56,7 +56,8 @@ function parseQuery(input) {
 }
 
 function isEmpty(query) {
-  return !query || (query.text === "" && query.from === "" && query.to === "" && query.has === "")
+  return !query || (query.text === "" && query.from === "" && query.to === "" && query.has === ""
+    && (query.label || "") === "")
 }
 
 function isMe(value) { return str(value).toLowerCase() === "me" }
@@ -136,6 +137,7 @@ function commands(query, me) {
       if (froms[f] !== "") command.push("--from=" + froms[f])
       if (tos[t] !== "") command.push("--to=" + tos[t])
       if (query.has !== "") command.push("--attachment=" + query.has)
+      if ((query.label || "") !== "") command.push("--label=" + query.label)
       out.push(command)
     }
   }

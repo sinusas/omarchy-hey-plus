@@ -6,15 +6,15 @@ const Search = require("../src/Search.js")
 
 test("parseQuery splits from:, to: and has: off the free text", () => {
   assert.deepEqual(Search.parseQuery('from:me to:"Priya Patel" has:pdf ferry  times'),
-    { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", error: "" })
+    { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", label: "", error: "" })
   assert.deepEqual(Search.parseQuery("FROM:dana Has:Image"),
-    { text: "", from: "dana", to: "", has: "images", error: "" })
+    { text: "", from: "dana", to: "", has: "images", label: "", error: "" })
   assert.equal(Search.parseQuery('"world language" celebration').text, '"world language" celebration')
   assert.equal(Search.parseQuery("subject:ferry").text, "subject:ferry")
 })
 
 test("parseQuery leaves out a key still being typed, and flags an unknown has:", () => {
-  assert.deepEqual(Search.parseQuery("ferry from:"), { text: "ferry", from: "", to: "", has: "", error: "" })
+  assert.deepEqual(Search.parseQuery("ferry from:"), { text: "ferry", from: "", to: "", has: "", label: "", error: "" })
   assert.equal(Search.parseQuery('from:"Priya Pat').from, "Priya Pat")
   assert.equal(Search.parseQuery("has:").has, "")
   assert.equal(Search.parseQuery('""').text, "")
@@ -112,4 +112,12 @@ test("merge keeps each thread once, newest first", () => {
 test("addresses left out of me stay out, whatever their case", () => {
   assert.deepEqual(Search.mergeAddresses(["a@x.com", "b@x.com"], ["c@x.com"], ["B@X.com"]), ["a@x.com", "c@x.com"])
   assert.deepEqual(Search.mergeAddresses(["a@x.com"], ["a@x.com"]), ["a@x.com"])
+})
+
+test("label: searches one label, its name quoted when it has spaces", () => {
+  const query = Search.parseQuery('label:"Road Trips" ferry')
+  assert.equal(query.label, "Road Trips")
+  assert.equal(query.text, "ferry")
+  assert.deepEqual(Search.commands(Search.parseQuery("label:Receipts"), []), [["hey", "search", "--label=Receipts"]])
+  assert.equal(Search.isEmpty(Search.parseQuery("label:")), true)
 })

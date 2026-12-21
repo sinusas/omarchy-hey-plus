@@ -244,7 +244,7 @@ Try the panel with made-up accounts and email, without touching HEY:
 ```
 
 Run it from a checkout of this repository, with the plugin installed and enabled. Demo mode
-restarts the shell on an empty workspace with only this widget on the right of the bar. It runs
+restarts the shell on an empty workspace with Omarchy's stock bar and this widget on its right. It runs
 the plugin against `demo/bin/hey`, a stand-in for the HEY CLI that never reads your credentials or
 contacts HEY. Press `Ctrl+C` to put your shell, bar and workspace back.
 

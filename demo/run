@@ -296,7 +296,16 @@ ln -s "$repo_root" "$installed_plugin"
 
 cp -a "$shell_config" "$shell_config_backup"
 temporary_config="$backup_dir/shell.demo.json"
-jq '.bar.layout.right = [{"id":"io.github.sinusas.hey-plus"}]' "$shell_config" >"$temporary_config"
+# Omarchy's stock bar, so the screenshots look like a fresh install: HEY joins the right side,
+# where the tray was. The tray and the agents icon are left out (they would show what
+# happens to be running here); the clock is real, and the demo's mail times count back from it.
+default_layout='{"left":[{"id":"omarchy.menu"},{"id":"omarchy.workspaces"}],"right":[]}'
+[[ -f $omarchy_path/config/omarchy/shell.json ]] \
+  && default_layout=$(jq -c '.bar.layout // empty' "$omarchy_path/config/omarchy/shell.json")
+jq --argjson layout "$default_layout" '
+  .bar.layout = ($layout | .right = ([{"id":"io.github.sinusas.hey-plus"}]
+    + [(.right // [])[] | select(.id != "omarchy.tray" and .id != "omarchy.agents" and .id != "io.github.sinusas.hey-plus")]))
+' "$shell_config" >"$temporary_config"
 chmod --reference="$shell_config" "$temporary_config"
 mv "$temporary_config" "$shell_config"
 

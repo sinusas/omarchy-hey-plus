@@ -11,6 +11,8 @@ and adds a lot to it (see [Credits](#credits)). HEY and the HEY logo are tradema
 
 ## What it adds
 
+<img src="preview.gif" align="right" width="300" alt="HEY Plus in use: the list, reading a thread, the More… menu, Always send there?, the Screener and search">
+
 The official plugin shows your unseen Imbox email and opens each thread in HEY. HEY Plus keeps all
 of that and adds:
 
@@ -117,30 +119,24 @@ right:
 - **↗** opens it in HEY. A setting picks the HEY app, the terminal app or the browser.
 
 Under the thread are Reply, Forward, Set Aside, Reply Later and More…, which opens the full menu
-in its own panel under the thread, so the email stays in view. Its **×** (or Esc) closes it.
+under the thread, so the email stays in view.
 
 ### The row menu
 
-Opened from the list, the menu sits at the bottom of the panel with that email in view above, and
-the three most-used actions for that tab are big buttons at its top, such as Reply, Forward and
-Mark seen in New. **×** at its top right (or Esc) closes it.
+Right-click an email (or press `m`) for its menu: Open in; Move or mark (the other boxes, Seen,
+Ignore, Spam and Trash); your collections and labels; Bubble up; your workflows; and Copy share
+link, Rename… and Add note…. Opened from the list, it sits under that email, with the tab's three
+most-used actions as big buttons on top. A long row of collections or labels folds behind
+**+N more…**, which opens it with a filter box. To hide choices you never use, open Settings and
+click **Choose…**.
 
-Every tab's menu has Open in; Move or mark (the other boxes, then Seen, Ignore, Spam and Trash);
-your collections; your labels (once you have some); Bubble up; your workflows; and Copy share link,
-Rename… and Add note…. Past eight collections or labels, a row shows the checked ones first and
-**+N more…**, which opens the whole row with a filter box. In the settings, **Choose…** shows a copy
-of the menu where every choice switches on or off (the keys still work); with every collection,
-label or workflow left out, one made later starts left out too.
+After a move to The Feed or Paper Trail (or back to the Imbox), a bar asks **Always send email from
+*address* there?** **Yes** changes where that sender's email goes in HEY. The panel can't undo
+that, so change it back in HEY if you need to.
 
-Moving an email to The Feed or Paper Trail (or from them back to the Imbox) moves only that thread.
-A bar under the tabs then asks **Always send email from *address* there?** **Yes** sets HEY's
-per-contact delivery (`hey contact deliver`), **No** or 30 seconds leaves it. Yes can't be undone
-from the panel (HEY doesn't say what the setting was, and The Feed ends a bundle): change it back in
-HEY. It also retires the move's undo, so **Z** won't bring the thread back afterwards.
-
-Reply and Forward open a small typing box. A reply shows who it will go to before you send it, and
-Forward suggests your contacts as you type. A sent reply or forward waits 10 seconds, so **Undo**
-can still stop it. Spam asks twice because it can't be undone.
+Reply and Forward open a small typing box. A reply shows who it will go to, and Forward suggests
+your contacts. A reply or forward waits 10 seconds before it goes, so **Undo** can stop it. Spam
+asks twice.
 
 ### The Screener
 
@@ -170,6 +166,9 @@ open in the reader with Reply, Forward and ↗. HEY returns the first page of ea
 you'll see up to 50 threads.
 
 ### Keys
+
+<details>
+<summary>Every key, in the list and the reader</summary>
 
 Letters are lowercase unless Shift is shown.
 
@@ -201,6 +200,8 @@ In the reader: `j` `k` or the arrows scroll, Space and `Shift+Space` page, `g` a
 the top and the end, and `a` opens every message. `Shift+R` or Enter replies, `f` forwards, `m`
 opens the menu, and Esc goes back to the list.
 
+</details>
+
 ## Settings
 
 Click the cog at the top of the panel. Every setting is saved in `~/.config/omarchy/shell.json` and
@@ -209,6 +210,9 @@ can also be set from a terminal, for example:
 ```bash
 omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 ```
+
+<details>
+<summary>Every setting and its key</summary>
 
 | Setting | Key | Choices (default first) |
 |---|---|---|
@@ -224,6 +228,8 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | | `hiddenMenuChoices` | the menu's fixed choices to leave out: `open.app`, `move.feedbox`, `mark.spam`, `bubble.date`, `thread.note`, … |
 | Also count as me | `meAlso` | extra addresses for `from:me` and `to:me`, separated by commas |
 | Not me | `meNot` | found addresses taken out of `me` (the × beside one), separated by commas |
+
+</details>
 
 ## Live updates and notifications
 
@@ -257,7 +263,8 @@ Everything goes through the HEY CLI on your computer. The plugin never sees a pa
 and it doesn't write email to disk. Email lives in the shell's memory while the panel needs it.
 Notification text is handed to Omarchy's local notification helper.
 
-The commands it can run:
+<details>
+<summary>Every command it can run</summary>
 
 ```text
 omarchy-mise-install github:basecamp/hey-cli hey     # only if you accept the install offer
@@ -287,6 +294,8 @@ hey contact deliver <contact> --to=imbox|feed|papertrail --json   # only after y
 hey [--account <id>] tui --instance omarchy [--topic <topic>] [--screener] [--remote]
 omarchy-notification-send --app-name HEY ...
 ```
+
+</details>
 
 Commands for one account add `--account=<id>`; searches add `--account=all` to cover every
 linked account. `contact deliver` changes a HEY setting: where that sender's future email goes (a move

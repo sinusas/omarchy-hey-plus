@@ -205,6 +205,14 @@ Panel {
     ids.forEach(function(id) { service.actions.loadLookups(id) })
   }
 
+  // A label or collection chip under an empty Search box: its search, ready to add words to.
+  function searchFor(key, name) {
+    var value = /\s/.test(name) ? "\"" + name + "\"" : name
+    searchField.text = key + ":" + value + " "
+    searchField.cursorPosition = searchField.text.length
+    searchField.forceActiveFocus()
+  }
+
   // × beside an address that counts as me: a typed one leaves meAlso; a found one goes on
   // meNot.
   function notMe(address) {
@@ -260,6 +268,7 @@ Panel {
     if (before !== "search" && stateFilter === "search") {
       filterBeforeSearch = before
       enterSearchView()
+      loadMenuLookups()
     } else if (before === "search" && stateFilter !== "search") searchLeftAt = Date.now()
     // The Feed and Paper Trail are read when looked at (and every two minutes).
     if (stateFilter === "feed" || stateFilter === "trail") service.readGlance(15000)
@@ -1217,6 +1226,51 @@ Panel {
               }
             }
 
+            // With the box empty: your labels and collections, a click searches one.
+            Repeater {
+              model: searchField.text.trim() !== "" ? [] : [
+                { key: "label", title: "Labels", names: root.menuLookupNames.labels },
+                { key: "collection", title: "Collections", names: root.menuLookupNames.collections }
+              ].filter(function(group) { return group.names.length > 0 })
+
+              Flow {
+                id: searchPickRow
+                required property var modelData
+                width: parent.width
+                spacing: Style.space(4)
+
+                Text {
+                  height: Style.space(24)
+                  width: Style.space(84)
+                  text: searchPickRow.modelData.title
+                  textFormat: Text.PlainText
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  verticalAlignment: Text.AlignVCenter
+                }
+
+                Repeater {
+                  model: searchPickRow.modelData.names
+
+                  Button {
+                    required property var modelData
+                    text: modelData
+                    tooltipText: "Search " + searchPickRow.modelData.key + ":" + modelData
+                    foreground: root.foreground
+                    background: "transparent"
+                    accent: Commons.Color.accent
+                    bordered: true
+                    fontFamily: root.fontFamily
+                    fontSize: Style.font.bodySmall
+                    horizontalPadding: Style.space(7)
+                    verticalPadding: Style.space(2)
+                    onClicked: root.searchFor(searchPickRow.modelData.key, modelData)
+                  }
+                }
+              }
+            }
+
             Text {
               visible: text !== ""
               width: parent.width
@@ -1718,6 +1772,26 @@ Panel {
             width: settingsFlick.width
             spacing: Style.space(20)
 
+            // Settings group: Mail.
+            Column {
+              width: parent.width
+              spacing: Style.space(10)
+              topPadding: 0
+
+              PanelSeparator {
+                visible: false
+                foreground: root.foreground
+              }
+
+              Text {
+                text: "Mail"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+              }
+            }
+
             Toggle {
               id: notificationSetting
               width: parent.width
@@ -1764,6 +1838,25 @@ Panel {
               }
             }
 
+            // Settings group: Bar and panel.
+            Column {
+              width: parent.width
+              spacing: Style.space(10)
+              topPadding: Style.space(6)
+
+              PanelSeparator {
+                visible: true
+                foreground: root.foreground
+              }
+
+              Text {
+                text: "Bar and panel"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+              }
+            }
 
             Column {
               width: parent.width
@@ -1862,70 +1955,6 @@ Panel {
               }
             }
 
-            Column {
-              width: parent.width
-              spacing: Style.space(6)
-
-              Text {
-                text: "SEARCH AFTER A PAUSE OF"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-
-              PlainTextDropdown {
-                id: searchDelayDropdown
-                width: parent.width
-                showLabel: false
-                options: [
-                  { value: "300", label: "0.3 seconds" },
-                  { value: "600", label: "0.6 seconds" },
-                  { value: "1000", label: "1 second" },
-                  { value: "1500", label: "1.5 seconds" }
-                ]
-                foreground: root.foreground
-                background: Commons.Color.popups.background
-                accent: Commons.Color.accent
-                fontFamily: root.fontFamily
-                onChanged: function(value) { root.persistSettings({ searchDelayMs: Number(value) }) }
-
-                Binding on value { value: String(service.searchDelayMs) }
-              }
-            }
-
-            Column {
-              width: parent.width
-              spacing: Style.space(6)
-
-              Text {
-                text: "KEEP A SEARCH FOR NEXT TIME"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-
-              PlainTextDropdown {
-                id: searchKeepDropdown
-                width: parent.width
-                showLabel: false
-                options: [
-                  { value: "0", label: "No, start empty" },
-                  { value: "5", label: "5 minutes" },
-                  { value: "30", label: "30 minutes" },
-                  { value: "-1", label: "Always" }
-                ]
-                foreground: root.foreground
-                background: Commons.Color.popups.background
-                accent: Commons.Color.accent
-                fontFamily: root.fontFamily
-                onChanged: function(value) { root.persistSettings({ searchKeepMinutes: Number(value) }) }
-
-                Binding on value { value: String(service.searchKeepMinutes) }
-              }
-            }
-
             // Which tabs show (New and Previously seen always do).
             Column {
               width: parent.width
@@ -1972,6 +2001,26 @@ Panel {
                     }
                   }
                 }
+              }
+            }
+
+            // Settings group: Row menu.
+            Column {
+              width: parent.width
+              spacing: Style.space(10)
+              topPadding: Style.space(6)
+
+              PanelSeparator {
+                visible: true
+                foreground: root.foreground
+              }
+
+              Text {
+                text: "Row menu"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
               }
             }
 
@@ -2097,6 +2146,90 @@ Panel {
               }
             }
 
+            // Settings group: Search.
+            Column {
+              width: parent.width
+              spacing: Style.space(10)
+              topPadding: Style.space(6)
+
+              PanelSeparator {
+                visible: true
+                foreground: root.foreground
+              }
+
+              Text {
+                text: "Search"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+              }
+            }
+
+            Column {
+              width: parent.width
+              spacing: Style.space(6)
+
+              Text {
+                text: "SEARCH AFTER A PAUSE OF"
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              PlainTextDropdown {
+                id: searchDelayDropdown
+                width: parent.width
+                showLabel: false
+                options: [
+                  { value: "300", label: "0.3 seconds" },
+                  { value: "600", label: "0.6 seconds" },
+                  { value: "1000", label: "1 second" },
+                  { value: "1500", label: "1.5 seconds" }
+                ]
+                foreground: root.foreground
+                background: Commons.Color.popups.background
+                accent: Commons.Color.accent
+                fontFamily: root.fontFamily
+                onChanged: function(value) { root.persistSettings({ searchDelayMs: Number(value) }) }
+
+                Binding on value { value: String(service.searchDelayMs) }
+              }
+            }
+
+            Column {
+              width: parent.width
+              spacing: Style.space(6)
+
+              Text {
+                text: "KEEP A SEARCH FOR NEXT TIME"
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+
+              PlainTextDropdown {
+                id: searchKeepDropdown
+                width: parent.width
+                showLabel: false
+                options: [
+                  { value: "0", label: "No, start empty" },
+                  { value: "5", label: "5 minutes" },
+                  { value: "30", label: "30 minutes" },
+                  { value: "-1", label: "Always" }
+                ]
+                foreground: root.foreground
+                background: Commons.Color.popups.background
+                accent: Commons.Color.accent
+                fontFamily: root.fontFamily
+                onChanged: function(value) { root.persistSettings({ searchKeepMinutes: Number(value) }) }
+
+                Binding on value { value: String(service.searchKeepMinutes) }
+              }
+            }
+
             // What from:me and to:me stand for in Search.
             Column {
               width: parent.width
@@ -2219,6 +2352,7 @@ Panel {
                 }
               }
             }
+
           }
         }
       }

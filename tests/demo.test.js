@@ -192,3 +192,21 @@ test("demo CLI answers the tabs, reader, Screener, search and menu with parseabl
     assert.equal(RowMenu.parseWorkflow(demo(["workflow", "view", "3", "--json"], stateDir).stdout).stages.length, 2)
   })
 })
+
+test("demo has labels and collections to show, searches by label, and takes filing quietly", () => {
+  withState(stateDir => {
+    assert.deepEqual(successfulJson(["label", "list", "--json"], stateDir).data.map(l => l.name), ["Receipts", "Travel", "Studio", "Family"])
+    const trip = successfulJson(["collection", "view", "2", "--all", "--json"], stateDir).data
+    assert.equal(trip.name, "Trip planning")
+    assert.deepEqual(trip.postings.map(p => p.name).sort(), ["Plans for Friday", "Your train tickets are confirmed"])
+    const receipts = successfulJson(["search", "--label=Receipts", "--json"], stateDir).data
+    assert.deepEqual(receipts.map(r => r.subject).sort(), ["Invoice INV-2041 paid", "Receipt for your order", "Your August statement"])
+    for (const args of [["seen", "631", "--account=1001"], ["move", "631", "--to=imbox"], ["contact", "deliver", "7015", "--to=feed"], ["label", "add", "504", "--to=21"]]) {
+      assert.equal(successfulJson([...args, "--json"], stateDir).data, null)
+    }
+    // Every sender is a contact with an address, as HEY's are.
+    const imbox = successfulJson(["box", "imbox", "--limit", "50", "--json"], stateDir)
+    const first = (imbox.data.postings || imbox.data)[0]
+    assert.ok(first.creator.id && first.creator.email_address)
+  })
+})

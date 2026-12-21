@@ -213,9 +213,11 @@ def rendered_kept(fixture, box, now):
 
 
 def search_results(fixture, words, now):
-    text, sender, recipient = [], "", ""
+    text, sender, recipient, label = [], "", "", ""
     for word in words:
-        if word.startswith("--from="):
+        if word.startswith("--label="):
+            label = word[8:].lower()
+        elif word.startswith("--from="):
             sender = word[7:].lower()
         elif word.startswith("--to="):
             recipient = word[5:].lower()
@@ -234,6 +236,8 @@ def search_results(fixture, words, now):
         if recipient and sender == "" and "alex" not in recipient:
             continue
         if any(term.strip('"') not in body for term in text):
+            continue
+        if label and label not in [f.get("name", "").lower() for f in source.get("folders", [])]:
             continue
         stamp = (now - timedelta(minutes=int(source["minutes_ago"]))).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         out.append({
@@ -293,6 +297,27 @@ def extended(fixture, args):
         return reply(search_results(fixture, words[1:], now))
     if words == ["collection", "list"]:
         return reply(fixture.get("collections", []))
+    if words == ["label", "list"]:
+        return reply(fixture.get("labels", []))
+    if len(words) in (3, 4) and words[:2] == ["collection", "view"] and words[3:] in ([], ["--all"]):
+        found = next((c for c in fixture.get("collections", []) if str(c["id"]) == words[2]), None)
+        if found is None:
+            return False
+        pool = fixture["postings"] + fixture.get("kept", [])
+        held = [{k: v for k, v in item.items() if k != "box"} for item in pool
+                if any(str(c.get("id")) == words[2] for c in item.get("collections", []))]
+        postings = [rendered_posting(item, item.get("state") == "seen", now) for item in held]
+        postings.sort(key=lambda item: item["active_at"], reverse=True)
+        return reply({"id": found["id"], "name": found["name"], "postings": postings, "total_count": len(postings)})
+    # Filing and delivery choices: accepted, nothing kept (the demo's mail stays as it is).
+    # seen/unseen only for one account, as the panel sends them (--account=N).
+    if (words[:1] in (["seen"], ["unseen"]) and len(words) == 2 and words[1].isdigit()
+            and any(arg.startswith("--account=") for arg in args)) \
+            or (words[:1] == ["move"] and len(words) == 3 and words[2].startswith("--to=")) \
+            or (words[:2] in (["label", "add"], ["label", "remove"]) and len(words) == 4) \
+            or (words[:2] in (["collection", "add"], ["collection", "remove"]) and len(words) >= 4) \
+            or (words[:2] == ["contact", "deliver"] and len(words) == 4 and words[3].startswith("--to=")):
+        return reply(None)
     if words == ["workflow", "list"]:
         return reply([{"id": w["id"], "name": w["name"]} for w in fixture.get("workflows", [])])
     if len(words) == 3 and words[:2] == ["workflow", "view"]:

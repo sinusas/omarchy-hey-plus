@@ -27,11 +27,26 @@
       "summary": "Want to grab lunch around noon? I found a great spot near the office.",
       "creator": {
         "name": "Sarah Evans",
-        "initials": "SE"
+        "initials": "SE",
+        "id": 7001,
+        "contactable_type": "Person",
+        "email_address": "sarah.evans@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 2,
-      "topic_id": 9501
+      "topic_id": 9501,
+      "folders": [
+        {
+          "id": 24,
+          "name": "Family"
+        }
+      ],
+      "collections": [
+        {
+          "id": 2,
+          "name": "Trip planning"
+        }
+      ]
     },
     {
       "id": 502,
@@ -42,7 +57,10 @@
       "summary": "The latest homepage draft is ready. I’d love your thoughts on the opening section.",
       "creator": {
         "name": "Maya Chen",
-        "initials": "MC"
+        "initials": "MC",
+        "id": 7002,
+        "contactable_type": "Person",
+        "email_address": "maya.chen@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -57,11 +75,21 @@
       "summary": "Here’s everything you need to know before we kick things off next week.",
       "creator": {
         "name": "Jordan Lee",
-        "initials": "JL"
+        "initials": "JL",
+        "id": 7003,
+        "contactable_type": "Person",
+        "email_address": "jordan.lee@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
-      "topic_id": 9503
+      "topic_id": 9503,
+      "folders": [
+        {
+          "id": 23,
+          "name": "Studio"
+        }
+      ],
+      "collections": []
     },
     {
       "id": 504,
@@ -72,11 +100,26 @@
       "summary": "You’re all set for the morning train. The itinerary is attached.",
       "creator": {
         "name": "Northwind Travel",
-        "initials": "NT"
+        "initials": "NT",
+        "id": 7004,
+        "contactable_type": "Person",
+        "email_address": "northwind.travel@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
-      "topic_id": 9504
+      "topic_id": 9504,
+      "folders": [
+        {
+          "id": 22,
+          "name": "Travel"
+        }
+      ],
+      "collections": [
+        {
+          "id": 2,
+          "name": "Trip planning"
+        }
+      ]
     },
     {
       "id": 505,
@@ -87,7 +130,10 @@
       "summary": "This sequence gives the team enough room to validate each milestone.",
       "creator": {
         "name": "Eli Thompson",
-        "initials": "ET"
+        "initials": "ET",
+        "id": 7005,
+        "contactable_type": "Person",
+        "email_address": "eli.thompson@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 3,
@@ -102,11 +148,25 @@
       "summary": "A few favorites from yesterday, plus the full-resolution folder.",
       "creator": {
         "name": "Avery Brooks",
-        "initials": "AB"
+        "initials": "AB",
+        "id": 7006,
+        "contactable_type": "Person",
+        "email_address": "avery.brooks@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
-      "topic_id": 9506
+      "topic_id": 9506,
+      "folders": [
+        {
+          "id": 23,
+          "name": "Studio"
+        },
+        {
+          "id": 24,
+          "name": "Family"
+        }
+      ],
+      "collections": []
     },
     {
       "id": 507,
@@ -117,11 +177,21 @@
       "summary": "Your monthly statement is ready to view.",
       "creator": {
         "name": "Summit Bank",
-        "initials": "SB"
+        "initials": "SB",
+        "id": 7007,
+        "contactable_type": "Person",
+        "email_address": "summit.bank@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
-      "topic_id": 9507
+      "topic_id": 9507,
+      "folders": [
+        {
+          "id": 21,
+          "name": "Receipts"
+        }
+      ],
+      "collections": []
     },
     {
       "id": 508,
@@ -132,7 +202,10 @@
       "summary": "Everything from the discussion is captured here, including next steps.",
       "creator": {
         "name": "Noah Williams",
-        "initials": "NW"
+        "initials": "NW",
+        "id": 7008,
+        "contactable_type": "Person",
+        "email_address": "noah.williams@example.com"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -150,12 +223,21 @@
       "creator": {
         "name": "Harbor Property Group",
         "initials": "HP",
-        "email_address": "harbor.property.group@example.com"
+        "email_address": "harbor.property.group@example.com",
+        "id": 7009,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
       "topic_id": 9601,
-      "box": "asidebox"
+      "box": "asidebox",
+      "folders": [],
+      "collections": [
+        {
+          "id": 1,
+          "name": "Receipts"
+        }
+      ]
     },
     {
       "id": 602,
@@ -167,7 +249,9 @@
       "creator": {
         "name": "Maya Chen",
         "initials": "MC",
-        "email_address": "maya.chen@example.com"
+        "email_address": "maya.chen@example.com",
+        "id": 7010,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -184,7 +268,9 @@
       "creator": {
         "name": "Jordan Lee",
         "initials": "JL",
-        "email_address": "jordan.lee@example.com"
+        "email_address": "jordan.lee@example.com",
+        "id": 7011,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -201,7 +287,9 @@
       "creator": {
         "name": "Eli Thompson",
         "initials": "ET",
-        "email_address": "eli.thompson@example.com"
+        "email_address": "eli.thompson@example.com",
+        "id": 7012,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -218,7 +306,9 @@
       "creator": {
         "name": "Sarah Evans",
         "initials": "SE",
-        "email_address": "sarah.evans@example.com"
+        "email_address": "sarah.evans@example.com",
+        "id": 7013,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -235,7 +325,9 @@
       "creator": {
         "name": "City Library",
         "initials": "CL",
-        "email_address": "city.library@example.com"
+        "email_address": "city.library@example.com",
+        "id": 7014,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -252,7 +344,9 @@
       "creator": {
         "name": "Design Digest",
         "initials": "DD",
-        "email_address": "design.digest@example.com"
+        "email_address": "design.digest@example.com",
+        "id": 7015,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -269,7 +363,9 @@
       "creator": {
         "name": "Quiet Hours Podcast",
         "initials": "QH",
-        "email_address": "quiet.hours.podcast@example.com"
+        "email_address": "quiet.hours.podcast@example.com",
+        "id": 7016,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
@@ -286,12 +382,26 @@
       "creator": {
         "name": "Juniper Goods",
         "initials": "JG",
-        "email_address": "juniper.goods@example.com"
+        "email_address": "juniper.goods@example.com",
+        "id": 7017,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
       "topic_id": 9641,
-      "box": "trailbox"
+      "box": "trailbox",
+      "folders": [
+        {
+          "id": 21,
+          "name": "Receipts"
+        }
+      ],
+      "collections": [
+        {
+          "id": 1,
+          "name": "Receipts"
+        }
+      ]
     },
     {
       "id": 642,
@@ -303,12 +413,26 @@
       "creator": {
         "name": "Northwind Billing",
         "initials": "NB",
-        "email_address": "northwind.billing@example.com"
+        "email_address": "northwind.billing@example.com",
+        "id": 7018,
+        "contactable_type": "Person"
       },
       "entry_kind": "email",
       "visible_entry_count": 1,
       "topic_id": 9642,
-      "box": "trailbox"
+      "box": "trailbox",
+      "folders": [
+        {
+          "id": 21,
+          "name": "Receipts"
+        }
+      ],
+      "collections": [
+        {
+          "id": 1,
+          "name": "Receipts"
+        }
+      ]
     }
   ],
   "sent": [
@@ -446,6 +570,24 @@
     {
       "name": "Maya Chen",
       "email_address": "maya.chen@example.com"
+    }
+  ],
+  "labels": [
+    {
+      "id": 21,
+      "name": "Receipts"
+    },
+    {
+      "id": 22,
+      "name": "Travel"
+    },
+    {
+      "id": 23,
+      "name": "Studio"
+    },
+    {
+      "id": 24,
+      "name": "Family"
     }
   ]
 }

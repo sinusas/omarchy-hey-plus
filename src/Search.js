@@ -1,6 +1,8 @@
 // The panel's search (the Search tab). Typed text becomes `hey search` commands;
 // from: and to: take a name or address ("me": any of your own addresses), has: an
-// attachment kind, label: a label's name (in quotes when it has spaces). Results are threads, read-only apart from reply and forward.
+// attachment kind, label: a label's name (in quotes when it has spaces). collection: reads
+// that collection (HEY's search has no such filter) and narrows it here: words in the
+// subject or preview, from:, to:, label:; not has:. Results are threads, read-only apart from reply and forward.
 
 var resultLimit = 50
 // At most this many `hey search` calls for one query ("me" is one call per address).
@@ -26,7 +28,7 @@ function str(value) { return value === undefined || value === null ? "" : String
 // { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", label: "", error: "" }.
 // A key with no value yet (still typing "from:") is left out; so is an unfinished quote.
 function parseQuery(input) {
-  var out = { text: "", from: "", to: "", has: "", label: "", error: "" }
+  var out = { text: "", from: "", to: "", has: "", label: "", collection: "", error: "" }
   var words = []
   var re = /(\w+):("([^"]*)"?|\S*)|"([^"]*)"?|\S+/g
   var s = str(input).slice(0, 300)
@@ -35,7 +37,7 @@ function parseQuery(input) {
     if (m[1] !== undefined) {
       var key = m[1].toLowerCase()
       var value = (m[3] !== undefined ? m[3] : m[2]).trim()
-      if (key === "from" || key === "to" || key === "label") {
+      if (key === "from" || key === "to" || key === "label" || key === "collection") {
         if (value !== "") out[key] = value
         continue
       }
@@ -52,12 +54,94 @@ function parseQuery(input) {
     } else words.push(m[0])
   }
   out.text = words.join(" ").trim()
+  if (out.collection !== "" && out.has !== "" && out.error === "") out.error = collectionHasNote
   return out
+}
+
+var collectionHasNote = "has: does not work with collection: (HEY can't search inside a collection)"
+
+// The collection a collection: names, from `hey collection list --json`: the one with that
+// name (case ignored), else the only one whose name starts with it. { id, name } or
+// { error } naming the ones there are.
+function findCollection(listStdout, name) {
+  var data = jsonData(listStdout)
+  var all = Array.isArray(data) ? data.filter(function(c) { return c && str(c.id) !== "" }) : []
+  var wanted = str(name).toLowerCase().trim()
+  var pick = function(list) { return list.length === 1 ? { id: str(list[0].id), name: str(list[0].name) } : null }
+  var exact = pick(all.filter(function(c) { return str(c.name).toLowerCase() === wanted }))
+  if (exact) return exact
+  var starts = pick(all.filter(function(c) { return str(c.name).toLowerCase().indexOf(wanted) === 0 }))
+  if (starts) return starts
+  return { error: all.length === 0 ? "You have no collections"
+    : "No collection \"" + str(name) + "\": " + all.map(function(c) { return str(c.name) }).join(", ") }
+}
+
+// `hey collection view --json` as panel rows, each keeping what the filter looks at.
+function parseCollection(stdout) {
+  var data = jsonData(stdout)
+  var postings = data && Array.isArray(data.postings) ? data.postings : null
+  if (postings === null) return null
+  var out = []
+  for (var i = 0; i < postings.length && i < 500; i++) {
+    var p = postings[i]
+    if (!p || typeof p !== "object" || str(p.id) === "" || str(p.topic_id) === "") continue
+    var creator = p.creator && typeof p.creator === "object" ? p.creator : {}
+    var name = str(p.alternative_sender_name || creator.name || creator.email_address).trim().slice(0, 120)
+    var stamp = str(p.active_at || p.updated_at || p.created_at)
+    var ms = Date.parse(stamp)
+    var url = str(p.app_url)
+    if (url.indexOf("https://app.hey.com/") !== 0) url = "https://app.hey.com/topics/" + str(p.topic_id)
+    var people = function(list) {
+      return (Array.isArray(list) ? list : []).map(function(c) { return (str(c && c.name) + " " + str(c && c.email_address)).toLowerCase() })
+    }
+    out.push({
+      id: str(p.id).slice(0, 40), topicId: str(p.topic_id).slice(0, 40), accountId: "",
+      title: str(p.name).replace(/\s+/g, " ").trim().slice(0, 300) || "(no subject)",
+      excerpt: str(p.summary).replace(/\s+/g, " ").trim().slice(0, 300),
+      creator: name, creatorName: name, initials: str(creator.initials).slice(0, 4) || initials(name),
+      timestamp: stamp, timestampMs: isFinite(ms) ? ms : 0, url: url,
+      unread: p.seen === false, bubbledUp: false, search: true, collections: [], workflows: [],
+      fromText: (name + " " + str(creator.name) + " " + str(creator.email_address)).toLowerCase(),
+      toText: people(p.addressed_contacts),
+      labelNames: (Array.isArray(p.folders) ? p.folders : []).map(function(f) { return str(f && f.name).toLowerCase() })
+    })
+  }
+  return out
+}
+
+// A collection's rows narrowed by the rest of the query: every word (or "phrase") in the
+// subject or preview; from: / to: in a sender's or recipient's name or address ("me":
+// any of me); label: one of its labels. Newest first.
+function filterCollection(rows, query, me) {
+  var q = query || {}
+  var mine = (Array.isArray(me) ? me : []).map(function(a) { return str(a).toLowerCase() })
+  var terms = []
+  var re = /"([^"]*)"|(\S+)/g
+  var m
+  while ((m = re.exec(str(q.text))) !== null) {
+    var term = str(m[1] !== undefined ? m[1] : m[2]).toLowerCase().trim()
+    if (term !== "") terms.push(term)
+  }
+  var person = function(value, texts) {
+    if (str(value) === "") return true
+    var wanted = isMe(value) ? mine : [str(value).toLowerCase()]
+    return texts.some(function(text) { return wanted.some(function(w) { return w !== "" && text.indexOf(w) >= 0 }) })
+  }
+  var out = (rows || []).filter(function(row) {
+    var body = (row.title + " " + row.excerpt).toLowerCase()
+    if (!terms.every(function(t) { return body.indexOf(t) >= 0 })) return false
+    if (!person(q.from, [row.fromText || ""])) return false
+    if (!person(q.to, row.toText || [])) return false
+    if (str(q.label) !== "" && (row.labelNames || []).indexOf(str(q.label).toLowerCase()) < 0) return false
+    return true
+  })
+  out.sort(function(a, b) { return b.timestampMs - a.timestampMs })
+  return out.slice(0, resultLimit)
 }
 
 function isEmpty(query) {
   return !query || (query.text === "" && query.from === "" && query.to === "" && query.has === ""
-    && (query.label || "") === "")
+    && (query.label || "") === "" && (query.collection || "") === "")
 }
 
 function isMe(value) { return str(value).toLowerCase() === "me" }
@@ -210,6 +294,10 @@ if (typeof module !== "undefined") {
     callLimit: callLimit,
     hasHint: hasHint,
     parseQuery: parseQuery,
+    findCollection: findCollection,
+    parseCollection: parseCollection,
+    filterCollection: filterCollection,
+    collectionHasNote: collectionHasNote,
     isEmpty: isEmpty,
     needsMe: needsMe,
     myAddresses: myAddresses,

@@ -751,7 +751,31 @@ Item {
     })
   }
 
+  // collection: reads that collection (HEY's search cannot filter by one) and narrows it
+  // here (Search.filterCollection).
+  function runCollectionSearch(request, query) {
+    rowActions.call(["hey", "collection", "list", "--json"], "", function(listExit, listOut, listErr) {
+      if (request !== root._searchRequest) return
+      var found = listExit === 0 ? Search.findCollection(listOut, query.collection)
+        : { error: rowActions.errorText(listOut, listErr, "HEY collections could not be read") }
+      if (found.error) {
+        root.searching = false
+        root.searchItems = []
+        if (root.searchNote === "") root.searchNote = found.error
+        return
+      }
+      rowActions.call(["hey", "collection", "view", found.id, "--all", "--json"], "", function(exitCode, stdout, stderr) {
+        if (request !== root._searchRequest) return
+        var rows = exitCode === 0 ? Search.parseCollection(stdout) : null
+        root.searching = false
+        root.searchItems = rows === null ? [] : Search.filterCollection(rows, query, root.meAddresses)
+        if (rows === null && root.searchNote === "") root.searchNote = rowActions.errorText(stdout, stderr, "HEY collection could not be read")
+      })
+    })
+  }
+
   function runSearch(request, query) {
+    if (query.collection !== "") { runCollectionSearch(request, query); return }
     var commands = Search.commands(query, meAddresses)
     var lists = []
     var state = { left: commands.length, error: "" }

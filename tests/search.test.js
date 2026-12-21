@@ -6,15 +6,15 @@ const Search = require("../src/Search.js")
 
 test("parseQuery splits from:, to: and has: off the free text", () => {
   assert.deepEqual(Search.parseQuery('from:me to:"Priya Patel" has:pdf ferry  times'),
-    { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", label: "", error: "" })
+    { text: "ferry times", from: "me", to: "Priya Patel", has: "pdfs", label: "", collection: "", error: "" })
   assert.deepEqual(Search.parseQuery("FROM:dana Has:Image"),
-    { text: "", from: "dana", to: "", has: "images", label: "", error: "" })
+    { text: "", from: "dana", to: "", has: "images", label: "", collection: "", error: "" })
   assert.equal(Search.parseQuery('"world language" celebration').text, '"world language" celebration')
   assert.equal(Search.parseQuery("subject:ferry").text, "subject:ferry")
 })
 
 test("parseQuery leaves out a key still being typed, and flags an unknown has:", () => {
-  assert.deepEqual(Search.parseQuery("ferry from:"), { text: "ferry", from: "", to: "", has: "", label: "", error: "" })
+  assert.deepEqual(Search.parseQuery("ferry from:"), { text: "ferry", from: "", to: "", has: "", label: "", collection: "", error: "" })
   assert.equal(Search.parseQuery('from:"Priya Pat').from, "Priya Pat")
   assert.equal(Search.parseQuery("has:").has, "")
   assert.equal(Search.parseQuery('""').text, "")
@@ -120,4 +120,33 @@ test("label: searches one label, its name quoted when it has spaces", () => {
   assert.equal(query.text, "ferry")
   assert.deepEqual(Search.commands(Search.parseQuery("label:Receipts"), []), [["hey", "search", "--label=Receipts"]])
   assert.equal(Search.isEmpty(Search.parseQuery("label:")), true)
+})
+
+test("collection: finds the collection by name or the start of it, and says which there are", () => {
+  const list = JSON.stringify({ ok: true, data: [{ id: 1, name: "Road Trips" }, { id: 2, name: "Road Forms" }, { id: 3, name: "School" }] })
+  assert.deepEqual(Search.findCollection(list, "road trips"), { id: "1", name: "Road Trips" })
+  assert.deepEqual(Search.findCollection(list, "sch"), { id: "3", name: "School" })
+  assert.match(Search.findCollection(list, "road").error, /Road Trips, Road Forms, School/)
+  assert.equal(Search.findCollection(JSON.stringify({ data: [] }), "x").error, "You have no collections")
+})
+
+test("a collection is narrowed here: subject and preview words, from:, to:, label:; not has:", () => {
+  const posting = (id, extra) => Object.assign({ id, topic_id: "t" + id, name: "Trip " + id, summary: "", active_at: "2026-12-0" + id + "T10:00:00Z",
+    creator: { name: "Sam Lee", email_address: "sam@example.com" }, addressed_contacts: [], folders: [], seen: true }, extra)
+  const rows = Search.parseCollection(JSON.stringify({ ok: true, data: { postings: [
+    posting(1, { summary: "Ferry times for Friday" }),
+    posting(2, { name: "Campsite booked", creator: { name: "Dana", email_address: "dana@example.com" },
+      addressed_contacts: [{ name: "Me", email_address: "me@example.com" }], folders: [{ name: "Receipts" }], seen: false }),
+    posting(3, { summary: "ferry tickets" })
+  ] } }))
+  assert.equal(rows.length, 3)
+  assert.equal(rows[1].unread, true)
+  const find = (text, me) => Search.filterCollection(rows, Search.parseQuery(text), me).map(r => r.id)
+  assert.deepEqual(find("collection:x ferry"), ["3", "1"])
+  assert.deepEqual(find('collection:x "ferry times"'), ["1"])
+  assert.deepEqual(find("collection:x from:dana"), ["2"])
+  assert.deepEqual(find("collection:x to:me", ["me@example.com"]), ["2"])
+  assert.deepEqual(find("collection:x label:receipts"), ["2"])
+  assert.equal(Search.parseQuery("collection:x has:pdf").error, Search.collectionHasNote)
+  assert.equal(Search.parseCollection("nope"), null)
 })

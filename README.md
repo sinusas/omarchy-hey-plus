@@ -156,6 +156,7 @@ the magnifier again (or Esc) to close it.
 | `from:me has:pdf` | threads you sent with a PDF |
 | `from:"Maya Chen" budget` | quote names with spaces |
 | `label:Receipts` | threads with that label (`label:"Road Trips"` for spaces) |
+| `collection:"Road Trips" ferry` | threads in that collection (the start of its name is enough); with it, words match only the subject and preview, and `has:` does not work |
 
 `has:` takes `attachment`, `image`, `pdf`, `invite`, `doc`, `sheet`, `slides`, `media` or `zip`.
 `me` means each linked account's address, plus any contact address that contains every word of

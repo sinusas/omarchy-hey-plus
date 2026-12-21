@@ -243,9 +243,10 @@ Item {
     if (send.kind === "forward" && !RowMenu.plausibleAddress(send.to)) return false
     clearUndo()
     // owner: who is signed in (service.identity), so a draft returned after a sign-out is
-    // offered only to them again (takeReturnedSend).
+    // offered only to them again (takeReturnedSend). Before the account list is in (or
+    // with a CLI that has none), it is this sign-in's: back until the next sign-out.
     var waiting = { kind: send.kind, item: item, text: send.text, to: send.to, dueAtMs: Date.now() + sendDelayMs,
-      owner: String(service.identity || "") }
+      owner: String(service.identity || "") || sessionOwner() }
     pendingSends = pendingSends.concat([waiting])
     _countdownQuietUntilMs = 0
     showSendCountdown()
@@ -303,16 +304,36 @@ Item {
   }
 
   function returnSend(send) {
+    send.returnedAtMs = Date.now()
     returnedSends = returnedSends.concat([send])
     sendCancelled(send)
   }
 
+  // The owner of a send made before anyone could be told apart: this sign-in.
+  function sessionOwner() { return "session:" + service._session }
+
+  // Whether there is a draft of this person's that came back before notBeforeMs.
+  function hasReturnedSendBefore(identity, notBeforeMs) {
+    for (var i = 0; i < returnedSends.length; i++) {
+      var send = returnedSends[i]
+      if (ownedBy(send, identity) && Number(send.returnedAtMs || 0) < notBeforeMs) return true
+    }
+    return false
+  }
+
+  function ownedBy(send, identity) {
+    return Model.sameOwner(send.owner, identity) || String(send.owner || "") === sessionOwner()
+  }
+
   // The oldest send of this person's to put back in the box, or null. Someone else's
   // drafts stay where they are (nobody else is shown them), and so do all of them while
-  // nobody can be told apart (an empty identity).
-  function takeReturnedSend(identity) {
+  // nobody can be told apart (an empty identity), except this sign-in's own.
+  // notBeforeMs: only one that came back since then (the panel's opening, until who is
+  // signed in has been checked again).
+  function takeReturnedSend(identity, notBeforeMs) {
     for (var i = 0; i < returnedSends.length; i++) {
-      if (!Model.sameOwner(returnedSends[i].owner, identity)) continue
+      if (!ownedBy(returnedSends[i], identity)) continue
+      if (Number(returnedSends[i].returnedAtMs || 0) < Number(notBeforeMs || 0)) continue
       var send = returnedSends[i]
       returnedSends = returnedSends.slice(0, i).concat(returnedSends.slice(i + 1))
       return send
@@ -361,11 +382,15 @@ Item {
     sendTimer.stop()
     // Oldest first, as returnedSends keeps them: the queued ones were due first.
     var back = queuedSends.concat(pendingSends).sort(function(a, b) { return a.dueAtMs - b.dueAtMs })
+    var now = Date.now()
+    back.forEach(function(send) { send.returnedAtMs = now })
     if (back.length > 0) {
       returnedSends = returnedSends.concat(back)
       pendingSends = []
     }
     clearUndo()
+    _stageQueue = []
+    _stageReads = 0
     lookups = ({})
     contacts = ({})
     threads = ({})
@@ -434,6 +459,34 @@ Item {
 
   // --- Collections, workflows, contacts --------------------------------------------
 
+  // Workflow stage reads waiting, and how many are running: workflowReadsAtOnce at most,
+  // across every account and reload. A sign-out empties the queue (forgetAccountData);
+  // answers to the ones running then are dropped (call).
+  property var _stageQueue: []
+  property int _stageReads: 0
+
+  function readStages(account, workflowId, state, callback) {
+    _stageQueue = _stageQueue.concat([{ account: account, id: workflowId, state: state, callback: callback }])
+    nextStageRead()
+  }
+
+  function nextStageRead() {
+    while (_stageReads < workflowReadsAtOnce && _stageQueue.length > 0) {
+      var job = _stageQueue[0]
+      _stageQueue = _stageQueue.slice(1)
+      // A list that already failed needs no more of its stages.
+      if (job.state.failed) continue
+      _stageReads += 1
+      ;(function(job) {
+        call(["hey", "workflow", "view", job.id], job.account, function(code, out) {
+          root._stageReads -= 1
+          if (!job.state.failed) job.callback(code, out)
+          root.nextStageRead()
+        })
+      })(job)
+    }
+  }
+
   // The callback, run only if the data has not been forgotten since it was asked for.
   function stillCurrent(callback) {
     var generation = _dataGeneration
@@ -487,27 +540,21 @@ Item {
     call(["hey", "workflow", "list", "--all"], account, function(exitCode, stdout) {
       var list = exitCode === 0 ? RowMenu.parseLookupList(stdout) : null
       if (list === null) { done("workflows", null); return }
-      // Each workflow's stages take a read of their own: a few at a time, not all at once.
-      // A failed one ends the rest (the list counts as not read); a sign-out drops the
-      // answers (call), so nothing more is started for the person signed out.
+      // Each workflow's stages take a read of their own, through one queue for every
+      // account and reload (readStages). A failed one ends the rest of this list (it
+      // counts as not read).
       var flows = []
-      var next = 0
       var left = list.length
-      var failed = false
+      var state = { failed: false }
       if (left === 0) { done("workflows", []); return }
-      var readNext = function() {
-        if (failed || next >= list.length) return
-        var index = next++
-        call(["hey", "workflow", "view", list[index].id], account, function(code, out) {
-          if (failed) return
+      list.forEach(function(entry, index) {
+        readStages(account, entry.id, state, function(code, out) {
           flows[index] = code === 0 ? RowMenu.parseWorkflow(out) : null
-          if (flows[index] === null) { failed = true; done("workflows", null); return }
+          if (flows[index] === null) { state.failed = true; done("workflows", null); return }
           left -= 1
           if (left === 0) done("workflows", flows)
-          else readNext()
         })
-      }
-      for (var w = 0; w < Math.min(root.workflowReadsAtOnce, list.length); w++) readNext()
+      })
     })
   }
 

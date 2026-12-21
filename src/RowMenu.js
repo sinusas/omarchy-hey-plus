@@ -699,7 +699,7 @@ function parseLookupList(stdout) {
     if (!entry || typeof entry !== "object") return null
     var id = entry.id
     if (typeof id === "number" ? !isFinite(id) : (typeof id !== "string" || id.trim() === "")) return null
-    if (typeof entry.name !== "string") return null
+    if (typeof entry.name !== "string" || entry.name.trim() === "") return null
     out.push({ id: str(id), name: entry.name.slice(0, 80) })
   }
   return out

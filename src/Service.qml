@@ -34,6 +34,10 @@ Item {
   property string identity: ""
   // The account list has come in (or turned out not to exist) since the last sign-in.
   property bool accountsKnown: false
+  // When the account list last came in as the same person's (0: not since the sign-in).
+  // A draft that waited while the panel was closed is offered only after a check made
+  // since it opened (Panel.showReturnedSend).
+  property double identityCheckedMs: 0
   property bool probed: false
   property bool setupRunning: false
   readonly property bool setupChecking: setupLockProcess.running
@@ -356,11 +360,32 @@ Item {
   // The panel lets go of what it shows for that person (an open email, a search typed).
   signal sessionEnded()
 
+  // The account list read: false when it is someone else's (none of the same accounts, or
+  // none at all where there were some), with no sign-out seen in between. What was kept
+  // for the one before then goes, as at a sign-out (held sends become their drafts), and
+  // the read starts over for the new one. After that the identity is "", so a list that
+  // stays empty is taken as it is the next time: no endless restarts.
+  function acceptAccounts(list) {
+    var who = Model.accountIdentity(list)
+    if (identity !== "" && !Model.sameOwner(identity, who)) {
+      signedOut()
+      Qt.callLater(refresh)
+      return false
+    }
+    accounts = list
+    // Set before accountsKnown, which wakes the panel to offer drafts back.
+    identity = who
+    identityCheckedMs = Date.now()
+    accountsKnown = true
+    return true
+  }
+
   function signedOut() {
     _session += 1
     accounts = []
     accountsKnown = false
     identity = ""
+    identityCheckedMs = 0
     authenticated = false
     // Seen marks still waiting are not sent for a signed-out CLI; one running is let go.
     _readQueue = []
@@ -694,6 +719,13 @@ Item {
   property var _glanceReadNumber: ({})
 
   function readGlanceBoxes(boxes) {
+    // A retry still waiting for one of these boxes is not needed now (and would number
+    // itself past this read, dropping its answer).
+    var waiting = _glanceRetryBoxes.filter(function(box) { return boxes.indexOf(box) === -1 })
+    if (waiting.length !== _glanceRetryBoxes.length) {
+      _glanceRetryBoxes = waiting
+      if (waiting.length === 0) glanceRetry.stop()
+    }
     boxes.forEach(function(box) {
       var number = (root._glanceReadNumber[box] || 0) + 1
       root._glanceReadNumber[box] = number
@@ -769,9 +801,10 @@ Item {
     }
     searching = true
     // Until the account list is in, a search can't say which accounts to cover: it waits
-    // for the list (onAccountsKnownChanged).
+    // for the list (onAccountsKnownChanged), read again now if no read is under way.
     if (!accountsKnown) {
       _searchHeld = String(text)
+      if (!busy) refresh()
       return
     }
     if (Search.needsMe(query) && myAddressesStale()) {
@@ -805,6 +838,16 @@ Item {
   readonly property string searchScope: accountCount > 0 ? "all" : ""
   // A search typed before the account list came in, run once it has (null: none).
   property var _searchHeld: null
+  // The account list could not be read: a search waiting for it stops and says so (the
+  // next one typed asks for the list again).
+  function dropHeldSearch() {
+    if (_searchHeld === null) return
+    _searchHeld = null
+    searching = false
+    searchItems = []
+    if (searchNote === "") searchNote = "Could not read your HEY accounts to search them. Try again."
+  }
+
   onAccountsKnownChanged: {
     if (!accountsKnown || _searchHeld === null) return
     var text = _searchHeld
@@ -1098,13 +1141,12 @@ Item {
             accountsProcess.session = root._session
             accountsProcess.running = true
           } else {
-            root.accounts = []
-            root.accountsKnown = true
-            root.fetchNotifications(false)
+            if (root.acceptAccounts([])) root.fetchNotifications(false)
           }
         } else {
           root.lastError = root.conciseError(stderr || stdout, "Could not list HEY accounts")
           root.refreshing = false
+          root.dropHeldSearch()
         }
         return
       }
@@ -1113,22 +1155,10 @@ Item {
       if (!parsed.ok) {
         root.lastError = root.conciseError(parsed.error, "Could not list HEY accounts")
         root.refreshing = false
+        root.dropHeldSearch()
         return
       }
-      var who = Model.accountIdentity(parsed.accounts)
-      if (root.identity !== "" && who !== "" && !Model.sameOwner(root.identity, who)) {
-        // Someone else signed in since the last read, with no sign-out seen in between:
-        // what was kept for the one before goes, as at a sign-out (held sends become their
-        // drafts), and the read starts over for the new one.
-        root.signedOut()
-        Qt.callLater(root.refresh)
-        return
-      }
-      root.accounts = parsed.accounts
-      // Set before accountsKnown, which wakes the panel to offer drafts back.
-      root.identity = who
-      root.accountsKnown = true
-      root.fetchNotifications(true)
+      if (root.acceptAccounts(parsed.accounts)) root.fetchNotifications(true)
     }
   }
 

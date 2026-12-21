@@ -579,6 +579,7 @@ Panel {
       if (stateFilter === "search") searchLeftAt = Date.now()
       return
     }
+    openedAtMs = Date.now()
     // The "Open the panel on" setting.
     if (service.openOn === "new" && stateFilter !== "unread") setStateFilter("unread")
     if (stateFilter === "search") enterSearchView()
@@ -723,11 +724,25 @@ Panel {
   // panel to open, and never takes the place of a box in use: it comes when that one
   // is sent or put away.
   // Returned drafts wait while no one is signed in (a sign-out turns held sends into them).
+  // One that came back while the panel was closed waits for the account list to be read
+  // again after it opens: HEY may have changed hands in between (Service.acceptAccounts).
+  property double openedAtMs: 0
+  property double identityAskedAtMs: 0
+
   function showReturnedSend() {
     if (!root.opened || rowCard.composing || root.needsSetup || !service.authenticated || !service.accountsKnown) return
     // Only whoever wrote it gets it back (their accounts, once the list is in).
-    var send = service.actions.takeReturnedSend(service.identity)
-    if (send) rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
+    var checked = service.identityCheckedMs >= root.openedAtMs
+    var send = service.actions.takeReturnedSend(service.identity, checked ? 0 : root.openedAtMs)
+    if (send) {
+      rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
+      return
+    }
+    if (!checked && root.identityAskedAtMs < root.openedAtMs
+        && service.actions.hasReturnedSendBefore(service.identity, root.openedAtMs)) {
+      root.identityAskedAtMs = Date.now()
+      service.refresh()
+    }
   }
 
   Connections {
@@ -742,8 +757,13 @@ Panel {
     function onAccountsKnownChanged() {
       if (!service.accountsKnown) return
       if (root.opened) root.preloadMenuLookups()
+      // A tab a sign-out (or someone else signing in) emptied is read again.
+      if ((root.stateFilter === "feed" && service.feedNotifications === null)
+          || (root.stateFilter === "trail" && service.trailNotifications === null)) service.readGlance(0)
+      if (root.stateFilter === "screener" && service.screenerItems === null) service.readScreener()
       Qt.callLater(root.showReturnedSend)
     }
+    function onIdentityCheckedMsChanged() { Qt.callLater(root.showReturnedSend) }
   }
 
   Connections {

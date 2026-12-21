@@ -54,9 +54,11 @@ FocusScope {
   // filter box holds (hides chips, the menu is not rebuilt, so the box keeps the keys).
   property var openedRows: ({})
   property var rowFilters: ({})
-  // The long row just opened, whose filter box takes the keys (opening a row rebuilds the
-  // menu, and every other opened row's box is made again too).
+  // The filter box being typed in: it has the keys, and gets them back when the menu is
+  // made again (opening another row, or lists coming in) while it is in use. Leaving the
+  // box, or the menu, lets go of it, so a box left alone doesn't take them back later.
   property string focusFilter: ""
+  onModeChanged: if (mode !== "menu") focusFilter = ""
   readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read", hiddenMenuItems, openedRows) : []
 
   // "open" choices: the panel closes first (Panel.openThenClose).
@@ -213,6 +215,7 @@ FocusScope {
     if (stop !== null) { cursorEntry = stop.entry; cursorChip = stop.chip }
     // Focus taken off the box first: forceActiveFocus on this FocusScope alone would hand
     // it straight back to the box (its focused child).
+    focusFilter = ""
     field.focus = false
     forceActiveFocus()
     scrollCursorIntoView()
@@ -691,12 +694,7 @@ FocusScope {
                 font.pixelSize: Style.font.bodySmall
                 Component.onCompleted: if (entryItem.modelData.filter !== undefined) {
                   text = root.rowFilters[entryItem.modelData.filter] || ""
-                  // Once: a later rebuild (back from the date picker, say) leaves the keys
-                  // with the menu.
-                  if (entryItem.modelData.filter === root.focusFilter) {
-                    forceActiveFocus()
-                    root.focusFilter = ""
-                  }
+                  if (entryItem.modelData.filter === root.focusFilter) forceActiveFocus()
                 }
                 onTextChanged: if (entryItem.modelData.filter !== undefined) root.setRowFilter(entryItem.modelData.filter, text)
                 Keys.onPressed: function(event) {

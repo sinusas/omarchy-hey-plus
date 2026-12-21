@@ -146,7 +146,7 @@ TestCase {
   // Completes a refresh that is in flight, probe first.
   function finishRefresh() {
     findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
-    findHeyProcess("account").complete(0, '{"ok":true,"data":[]}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"1","name":"Personal"}]}', "")
     findHeyProcess("box").complete(0, '{"ok":true,"data":{"postings":[]}}', "")
     findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
     finishKeptBoxes()
@@ -1558,6 +1558,127 @@ TestCase {
       verify(running() <= service.actions.workflowReadsAtOnce)
     }
     compare(service.actions.lookupsFor("").workflows.length, 10)
+  }
+
+  // --- Fourth review (2026-12-21) ---------------------------------------------------------
+
+  function test_an_empty_account_list_after_a_known_one_is_someone_else() {
+    signInAs(["11"])
+    service.feedNotifications = [{ id: "5", topicId: "50", accountId: "11", unread: false }]
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"all","name":"All"}]}', "")
+    compare(service.feedNotifications, null, "the first person's Feed is gone")
+    compare(service.identity, "")
+    // Read again once; a list that stays empty is then taken as it is, no endless restarts.
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    tick()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"all","name":"All"}]}', "")
+    compare(service.accountsKnown, true)
+    findHeyProcess("box").complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    finishKeptBoxes()
+    tick()
+    compare(service.busy, false)
+    // Then someone with accounts is not taken for the first person either.
+    signInAs(["22"])
+    compare(service.identity, "22")
+  }
+
+  function test_a_reply_sent_before_the_account_list_comes_back_to_this_sign_in_only() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    compare(service.identity, "")
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Early" })
+    service.actions.cancelSend()
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"11","name":"Ann"}]}', "")
+    compare(service.actions.takeReturnedSend(service.identity).text, "Early")
+    // One left at a sign-out stays where it is.
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Unowned" })
+    service.identity = ""
+    service.actions.cancelSend()
+    service.signedOut()
+    signInAs(["11"])
+    compare(service.actions.takeReturnedSend(service.identity), null)
+  }
+
+  function test_a_draft_from_before_the_panel_opened_waits_for_a_fresh_check() {
+    signInAs(["11"])
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Waited" })
+    service.actions.cancelSend()
+    var openedAt = Date.now() + 1
+    wait(5)
+    verify(service.actions.hasReturnedSendBefore(service.identity, openedAt))
+    compare(service.actions.takeReturnedSend(service.identity, openedAt), null)
+    verify(service.identityCheckedMs < openedAt)
+    signInAs(["11"])
+    verify(service.identityCheckedMs >= openedAt)
+    compare(service.actions.takeReturnedSend(service.identity, 0).text, "Waited")
+  }
+
+  function test_a_search_waiting_on_an_account_list_that_fails_stops() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    service.search("lunch")
+    compare(service.searching, true)
+    findHeyProcess("account").complete(1, "", '{"ok":false,"error":"HEY is busy","code":"api"}')
+    compare(service.searching, false)
+    verify(service.searchNote !== "")
+    verify(findHeyCommand(["search"]) === null)
+    // The next one asks for the list again.
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    tick()
+    compare(service.busy, false)
+    service.search("lunch")
+    verify(findProbeProcess().running)
+  }
+
+  function test_workflow_stage_reads_share_one_limit_across_accounts() {
+    settle()
+    function running() {
+      var n = 0
+      for (var i = 0; i < ProcessRegistry.processes.length; i++) {
+        var command = processCommand(ProcessRegistry.processes[i])
+        if (ProcessRegistry.processes[i].running && command[1] === "workflow" && command[2] === "view") n++
+      }
+      return n
+    }
+    var five = function(base) { return JSON.stringify({ ok: true, data: Array.from({ length: 5 }, function(_, i) { return { id: base + i, name: "Flow " + i } }) }) }
+    service.actions.loadLookups("1")
+    findHeyCommand(["workflow", "list"]).complete(0, five(600), "")
+    service.actions.loadLookups("2")
+    findHeyCommand(["workflow", "list"]).complete(0, five(700), "")
+    compare(running(), service.actions.workflowReadsAtOnce)
+    for (var done = 0; done < 10; done++) {
+      var view = findHeyCommand(["workflow", "view"])
+      view.complete(0, JSON.stringify({ ok: true, data: { id: Number(processCommand(view)[3]), name: "Flow", stages: [] } }), "")
+      verify(running() <= service.actions.workflowReadsAtOnce)
+    }
+    compare(service.actions.lookupsFor("1").workflows.length, 5)
+    compare(service.actions.lookupsFor("2").workflows.length, 5)
+    // A sign-out empties the queue.
+    service.actions.loadLookups("1", true)
+    findHeyCommand(["workflow", "list"]).complete(0, five(800), "")
+    service.signedOut()
+    compare(service.actions._stageQueue.length, 0)
+    compare(service.actions._stageReads, 0)
+  }
+
+  function test_a_waiting_feed_retry_cannot_drop_a_newer_read() {
+    settle()
+    service.glanceRetryMs = 20
+    service.readGlance(0)
+    findHeyCommand(["box", "view", "feedbox"]).complete(1, "", '{"ok":false,"error":"busy","code":"api"}')
+    findHeyCommand(["box", "view", "trailbox"]).complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    service.readGlance(0)
+    var fresh = findHeyCommand(["box", "view", "feedbox"])
+    verify(fresh !== null)
+    wait(60)
+    // No retry started over it.
+    compare(findHeyCommand(["box", "view", "feedbox"]), fresh)
+    fresh.complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    verify(service.feedNotifications !== null)
   }
 
   function test_drafts_come_back_oldest_first_when_some_were_queued_and_some_held() {

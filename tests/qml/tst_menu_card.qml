@@ -14,7 +14,10 @@ TestCase {
     id: fakeActions
     property var lookups: ({})
     function lookupsFor(account) {
-      return { loaded: true, workflows: [],
+      // Read so that a change to lookups (lists coming in) makes the menu again.
+      var arrived = lookups.arrived === true
+      return { loaded: true,
+        workflows: arrived ? [{ id: "601", name: "Action", stages: [{ id: "1", name: "Do" }, { id: "2", name: "Done" }] }] : [],
         collections: Array.from({ length: 12 }, function(_, i) { return { id: String(100 + i), name: i === 11 ? "Yak" : "Trip " + (i + 1) } }),
         labels: Array.from({ length: 12 }, function(_, i) { return { id: String(i + 1), name: i === 11 ? "Zoo" : "Bird " + (i + 1) } }) }
     }
@@ -40,7 +43,7 @@ TestCase {
     return card.entries.findIndex(function(e) { return e.filter === "label" })
   }
 
-  function init() { fakeActions.ran = [] }
+  function init() { fakeActions.ran = []; fakeActions.lookups = ({}) }
 
   function inFilterBox() {
     var focused = testCase.Window.activeFocusItem
@@ -129,6 +132,21 @@ TestCase {
     compare(card.mode, "menu")
     verify(card.entries.findIndex(function(e) { return e.filter === "label" }) >= 0)
     verify(!inFilterBox(), "the menu keeps the keys")
+    card.close()
+  }
+
+  function test_the_filter_box_keeps_the_keys_while_lists_come_in() {
+    openedLabels()
+    keyClick(Qt.Key_Z)
+    var count = card.entries.length
+    // Workflows come in: the menu gains rows and is made again.
+    fakeActions.lookups = ({ arrived: true })
+    wait(50)
+    verify(card.entries.length > count)
+    keyClick(Qt.Key_X)
+    compare(card.rowFilters.label, "zx")
+    verify(inFilterBox())
+    compare(fakeActions.ran.length, 0, "x went to the box, not to Trash")
     card.close()
   }
 

@@ -689,10 +689,21 @@ Panel {
   // and all, one at a time, oldest first (RowActions.returnedSends). It waits for the
   // panel to open, and never takes the place of a box in use: it comes when that one
   // is sent or put away.
+  // Returned drafts wait while no one is signed in (a sign-out turns held sends into them).
   function showReturnedSend() {
-    if (!root.opened || rowCard.composing) return
+    if (!root.opened || rowCard.composing || root.needsSetup || !service.authenticated) return
     var send = service.actions.takeReturnedSend()
     if (send) rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
+  }
+
+  Connections {
+    target: service
+    function onSessionEnded() {
+      rowCard.forget()
+      searchPause.stop()
+      searchField.text = ""
+    }
+    function onAuthenticatedChanged() { if (service.authenticated) Qt.callLater(root.showReturnedSend) }
   }
 
   Connections {

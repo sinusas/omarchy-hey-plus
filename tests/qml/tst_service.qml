@@ -1278,4 +1278,60 @@ TestCase {
     service.actions.loadContacts("")
     verify(findHeyCommand(["contact", "list"]) !== null)
   }
+
+  // Second review (Codex, 2026-12-20): a sign-out in the middle of things ----------
+
+  function test_a_sign_out_stops_queued_actions_and_keeps_held_sends_as_drafts() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "", unread: true },
+      { id: "8", topicId: "80", accountId: "", unread: true }]
+    service.actions.run({ kind: "move", to: "feedbox" }, service.notifications[0], "unread")
+    service.actions.run({ kind: "trash" }, service.notifications[1], "unread")
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Held" })
+    var move = findHeyCommand(["move"])
+    verify(move !== null)
+    service.signedOut()
+    move.complete(0, '{"ok":true,"data":{}}', "")
+    // The move's answer is dropped: no undo, no "always send there?"; the trash never starts.
+    compare(service.actions.canUndo, false)
+    compare(service.deliveryOffer, null)
+    verify(findHeyCommand(["trash"]) === null)
+    // The held reply is not sent; its text waits as a draft.
+    compare(service.actions.pendingSends.length, 0)
+    service.actions.tickSends()
+    verify(findHeyCommand(["reply"]) === null)
+    compare(service.actions.takeReturnedSend().text, "Held")
+    // The queue is free for whoever signs in next.
+    compare(service.actions.busy, false)
+  }
+
+  function test_reads_that_end_after_a_sign_out_do_not_refill_the_panel() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"1","name":"Personal"},{"id":"all","name":"All"}]}', "")
+    var imbox = findHeyProcess("box")
+    var screener = findHeyProcess("screener")
+    service.signedOut()
+    imbox.complete(0, '{"ok":true,"data":{"postings":[{"id":1,"topic_id":10,"name":"Old","created_at":"2026-12-01T10:00:00Z","seen":false}]}}', "")
+    screener.complete(0, '{"ok":true,"data":{"pending_count":3}}', "")
+    var later = findKeptBoxProcess("laterbox")
+    if (later && later.running) later.complete(0, '{"ok":true,"data":{"postings":[{"id":2,"topic_id":20,"name":"Kept","created_at":"2026-12-01T10:00:00Z","seen":true}]}}', "")
+    compare(service.notifications.length, 0)
+    compare(service.laterNotifications.length, 0)
+    compare(service.screenerCount, 0)
+    compare(service.accounts.length, 0)
+    compare(service.authenticated, false)
+  }
+
+  function test_my_addresses_read_before_a_sign_out_are_not_kept() {
+    settle()
+    service.search("from:me")
+    var accounts = findHeyCommand(["account", "list"])
+    verify(accounts !== null)
+    service.signedOut()
+    accounts.complete(0, '{"ok":true,"data":[{"id":"1","name":"Ann","email_address":"ann@example.com"}]}', "")
+    verify(findHeyCommand(["contact", "list"]) === null)
+    compare(service._myAddresses, null)
+    compare(service._myAddressesAt, 0)
+  }
 }

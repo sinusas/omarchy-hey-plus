@@ -294,7 +294,9 @@ Item {
       accountListCommands[_accountListCommandIndex], Model.cliResponseByteLimit, Model.cliErrorByteLimit)
     _screenerOutput = ""
     _screenerError = ""
+    accountsProcess.session = _session
     accountsProcess.running = true
+    screenerProcess.session = _session
     screenerProcess.running = true
   }
 
@@ -312,12 +314,16 @@ Item {
     _notificationsOutput = ""
     _notificationsError = ""
     notificationProcess.command = Model.boxCommand(notificationLimit, withAccountFilter)
+    notificationProcess.session = _session
     notificationProcess.running = true
     laterProcess.command = Model.keptBoxCommand("laterbox", notificationLimit, withAccountFilter)
+    laterProcess.session = _session
     laterProcess.running = true
     asideProcess.command = Model.keptBoxCommand("asidebox", notificationLimit, withAccountFilter)
+    asideProcess.session = _session
     asideProcess.running = true
     bubbleProcess.command = Model.keptBoxCommand("bubblebox", notificationLimit, withAccountFilter)
+    bubbleProcess.session = _session
     bubbleProcess.running = true
   }
 
@@ -337,7 +343,15 @@ Item {
   // and nothing to watch with — the watch would only exit the same way. Everything read
   // for the person who was signed in goes, so none of it shows for whoever signs in next.
   // (Accounts stay until the next read replaces them; sends waiting keep their text.)
+  // Bumped at each sign-out: a read started before it is dropped when it ends.
+  property int _session: 0
+
+  // The panel lets go of what it shows for that person (an open email, a search typed).
+  signal sessionEnded()
+
   function signedOut() {
+    _session += 1
+    accounts = []
     authenticated = false
     refreshing = false
     stopWatch()
@@ -361,6 +375,7 @@ Item {
     _glanceRetryBoxes = []
     rowActions.forgetAccountData()
     clearDeliveryOffer()
+    sessionEnded()
   }
 
   function startWatch(resumeRateLimited) {
@@ -1008,7 +1023,9 @@ Item {
       waitForEnd: true
       onStreamFinished: root._accountsError = text
     }
+    property int session: -1
     onExited: function(exitCode) {
+      if (session !== root._session) return
       var stdout = String(accountsStdout.text || root._accountsOutput || "")
       var stderr = String(accountsStderr.text || root._accountsError || "")
       if (exitCode !== 0 && Model.isAuthError(Model.parseFailure(stdout, stderr).code)) {
@@ -1025,6 +1042,7 @@ Item {
             accountsProcess.command = Model.boundedCaptureCommand(
               root.accountListCommands[root._accountListCommandIndex],
               Model.cliResponseByteLimit, Model.cliErrorByteLimit)
+            accountsProcess.session = root._session
             accountsProcess.running = true
           } else {
             root.accounts = []
@@ -1062,7 +1080,9 @@ Item {
       waitForEnd: true
       onStreamFinished: root._notificationsError = text
     }
+    property int session: -1
     onExited: function(exitCode) {
+      if (session !== root._session) return
       var stdout = String(notificationsStdout.text || root._notificationsOutput || "")
       var stderr = String(notificationsStderr.text || root._notificationsError || "")
       if (exitCode !== 0) {
@@ -1092,7 +1112,8 @@ Item {
     running: false
     command: []
     stdout: StdioCollector { id: laterStdout; waitForEnd: true }
-    onExited: function(exitCode) { root.finishKeptBox("laterbox", exitCode, String(laterStdout.text || "")) }
+    property int session: -1
+    onExited: function(exitCode) { if (session === root._session) root.finishKeptBox("laterbox", exitCode, String(laterStdout.text || "")) }
   }
 
   Process {
@@ -1100,7 +1121,8 @@ Item {
     running: false
     command: []
     stdout: StdioCollector { id: asideStdout; waitForEnd: true }
-    onExited: function(exitCode) { root.finishKeptBox("asidebox", exitCode, String(asideStdout.text || "")) }
+    property int session: -1
+    onExited: function(exitCode) { if (session === root._session) root.finishKeptBox("asidebox", exitCode, String(asideStdout.text || "")) }
   }
 
   Process {
@@ -1108,7 +1130,8 @@ Item {
     running: false
     command: []
     stdout: StdioCollector { id: bubbleStdout; waitForEnd: true }
-    onExited: function(exitCode) { root.finishKeptBox("bubblebox", exitCode, String(bubbleStdout.text || "")) }
+    property int session: -1
+    onExited: function(exitCode) { if (session === root._session) root.finishKeptBox("bubblebox", exitCode, String(bubbleStdout.text || "")) }
   }
 
   Process {
@@ -1128,7 +1151,9 @@ Item {
       waitForEnd: true
       onStreamFinished: root._screenerError = text
     }
+    property int session: -1
     onExited: function(exitCode) {
+      if (session !== root._session) return
       var stdout = String(screenerStdout.text || root._screenerOutput || "")
       var stderr = String(screenerStderr.text || root._screenerError || "")
       if (exitCode !== 0) {

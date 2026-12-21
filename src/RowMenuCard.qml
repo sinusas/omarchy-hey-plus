@@ -119,6 +119,15 @@ FocusScope {
     forceActiveFocus()
   }
 
+  // Signed out: closed, and the email it showed, its thread and filters forgotten.
+  function forget() {
+    close()
+    item = null
+    openedRows = ({})
+    rowFilters = ({})
+    reader.forget()
+  }
+
   function close() {
     if (!active) return
     mode = ""

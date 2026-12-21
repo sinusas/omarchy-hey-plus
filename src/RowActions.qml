@@ -68,8 +68,11 @@ Item {
     return flags
   }
 
-  // One command, its output to the callback; the process goes away after.
+  // One command, its output to the callback; the process goes away after. An answer that
+  // comes after a sign-out (forgetAccountData) is dropped: nothing read or done for the
+  // person signed in before reaches the panel again.
   function call(command, accountId, callback) {
+    var generation = _dataGeneration
     var proc = callComponent.createObject(root)
     // Assigned, not passed to createObject: an array given there loses its array type.
     proc.command = Model.boundedCaptureCommand(RowMenu.withFlags(command, flagsFor(accountId)),
@@ -78,7 +81,7 @@ Item {
       var stdout = String(proc.stdout && proc.stdout.text || "")
       var stderr = String(proc.stderr && proc.stderr.text || "")
       Qt.callLater(function() { proc.destroy() })
-      callback(exitCode, stdout, stderr)
+      if (generation === root._dataGeneration) callback(exitCode, stdout, stderr)
     })
     proc.running = true
   }
@@ -91,13 +94,17 @@ Item {
     runNext()
   }
 
+  // A sign-out empties the queue and frees it; a job still running then never finishes
+  // (its answer is dropped), and its next() would do nothing anyway.
   function runNext() {
     if (_running || _queue.length === 0) return
     var queue = _queue.slice()
     var job = queue.shift()
     _queue = queue
     _running = true
+    var generation = _dataGeneration
     job(function() {
+      if (generation !== root._dataGeneration) return
       _running = false
       runNext()
     })
@@ -312,6 +319,15 @@ Item {
   // contacts, collections and workflows, and the last change's undo.
   function forgetAccountData() {
     _dataGeneration += 1
+    _queue = []
+    _running = false
+    // Held sends are not sent for a signed-out CLI, nor thrown away: they wait as returned
+    // drafts, which the panel offers again once someone is signed in (Panel.showReturnedSend).
+    sendTimer.stop()
+    if (pendingSends.length > 0) {
+      returnedSends = returnedSends.concat(pendingSends)
+      pendingSends = []
+    }
     clearUndo()
     lookups = ({})
     contacts = ({})

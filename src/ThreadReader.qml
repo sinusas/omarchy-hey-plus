@@ -48,6 +48,18 @@ Item {
   implicitHeight: Math.min(maxHeight, Math.max(Style.space(120), flick.contentHeight)
     + (showButtons ? footer.implicitHeight + Style.space(8) : 0))
 
+  // Signed out: nothing of the thread stays behind.
+  function forget() {
+    _request++
+    item = null
+    messages = []
+    openState = ({})
+    historyShown = ({})
+    hoveredUrl = ""
+    error = ""
+    loading = false
+  }
+
   function start(target) {
     var same = item && target && String(item.topicId) === String(target.topicId)
     item = target

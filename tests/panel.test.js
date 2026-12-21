@@ -38,7 +38,10 @@ test("missing CLI state hides header actions", () => {
 
 test("a send that comes back waits for the typing box to be free", () => {
   assert.doesNotMatch(panel, /returnedSend\b/)
-  assert.match(panel, /function showReturnedSend\(\)\s*{\s*if \(!root\.opened \|\| rowCard\.composing\) return\s*var send = service\.actions\.takeReturnedSend\(\)/)
+  assert.match(panel, /function showReturnedSend\(\)\s*{\s*if \(!root\.opened \|\| rowCard\.composing \|\| root\.needsSetup \|\| !service\.authenticated\) return\s*var send = service\.actions\.takeReturnedSend\(\)/)
+  // Signed out: the open email and the search go; drafts wait for the next sign-in.
+  assert.match(panel, /function onSessionEnded\(\)\s*{\s*rowCard\.forget\(\)\s*searchPause\.stop\(\)\s*searchField\.text = ""/)
+  assert.match(panel, /function onAuthenticatedChanged\(\)\s*{\s*if \(service\.authenticated\) Qt\.callLater\(root\.showReturnedSend\)/)
   assert.match(panel, /function onSendCancelled\(send\)\s*{\s*Qt\.callLater\(root\.showReturnedSend\)/)
   assert.match(panel, /onComposingChanged:\s*if \(!composing\) Qt\.callLater\(root\.showReturnedSend\)/)
 })

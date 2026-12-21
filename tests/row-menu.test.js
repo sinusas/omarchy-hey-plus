@@ -499,3 +499,15 @@ test("a move to The Feed or Paper Trail offers to send the sender's email there 
   assert.equal(RowMenu.deliveryOffer(Object.assign({}, from, { creatorKind: "User" }), "unread", "feedbox"), null)
   assert.equal(RowMenu.deliveryOffer(Object.assign({}, from, { creatorId: "" }), "unread", "feedbox"), null)
 })
+
+test("an opened row's filter box hides chips from the cursor too", () => {
+  const many = { labels: Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1), name: i === 11 ? "Zoo" : "Bird " + (i + 1) })) }
+  const entries = RowMenu.menuEntries(item(), "unread", many, false, {}, { label: true })
+  const row = entries.findIndex(e => e.filter === "label")
+  const stops = RowMenu.cursorStops(entries, { label: "zoo" }).filter(s => s.entry === row)
+  assert.deepEqual(stops, [{ entry: row, chip: 11 }])
+  // Left and right stay on what shows.
+  assert.deepEqual(RowMenu.moveCursor(entries, row, 11, -1, 0, { label: "zoo" }), { entry: row, chip: 11 })
+  // Nothing matching: the row has no stop at all.
+  assert.equal(RowMenu.cursorStops(entries, { label: "qqq" }).filter(s => s.entry === row).length, 0)
+})

@@ -1,2 +1,5 @@
 module QtQuick.Controls
 Popup 6.0 Popup.qml
+TextArea 6.0 TextArea.qml
+ScrollView 6.0 ScrollView.qml
+ScrollBar 6.0 ScrollBar.qml

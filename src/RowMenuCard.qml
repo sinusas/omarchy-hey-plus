@@ -198,23 +198,34 @@ FocusScope {
     rowFilters = filters
   }
 
-  // The first chip of a row the filter box lets through (Enter or ↓ from the box).
-  function firstShownChip(entryIndex) {
-    var entry = entries[entryIndex]
-    var chips = entry && entry.chips || []
-    for (var c = 0; c < chips.length; c++) if (RowMenu.matchesFilter(chips[c], rowFilters[entry.filter])) return c
-    return 0
+  // Leaving the filter box (Esc, ↓, Enter): the keys go back to the menu, the cursor to the
+  // row's first chip the filter lets through, or, with none, to the next row.
+  function leaveRowFilter(field, entryIndex) {
+    var stops = RowMenu.cursorStops(entries, rowFilters)
+    var stop = null
+    for (var i = 0; i < stops.length && stop === null; i++) if (stops[i].entry >= entryIndex) stop = stops[i]
+    if (stop !== null) { cursorEntry = stop.entry; cursorChip = stop.chip }
+    // Focus taken off the box first: forceActiveFocus on this FocusScope alone would hand
+    // it straight back to the box (its focused child).
+    field.focus = false
+    forceActiveFocus()
+    scrollCursorIntoView()
   }
 
   function current() {
     if (cursorEntry < 0 || cursorEntry >= entries.length) return null
     var entry = entries[cursorEntry]
-    if (entry.chips) return cursorChip >= 0 && cursorChip < entry.chips.length ? entry.chips[cursorChip].action : null
+    if (entry.chips) {
+      if (cursorChip < 0 || cursorChip >= entry.chips.length) return null
+      // A chip the filter box hides cannot be picked.
+      if (entry.filter !== undefined && !RowMenu.matchesFilter(entry.chips[cursorChip], rowFilters[entry.filter])) return null
+      return entry.chips[cursorChip].action
+    }
     return entry.action || null
   }
 
   function moveCursor(dx, dy) {
-    var stop = RowMenu.moveCursor(entries, cursorEntry, cursorChip, dx, dy)
+    var stop = RowMenu.moveCursor(entries, cursorEntry, cursorChip, dx, dy, rowFilters)
     if (!stop || stop.entry < 0) return
     cursorEntry = stop.entry
     cursorChip = stop.chip
@@ -671,9 +682,7 @@ FocusScope {
                 onTextChanged: if (entryItem.modelData.filter !== undefined) root.setRowFilter(entryItem.modelData.filter, text)
                 Keys.onPressed: function(event) {
                   if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                    root.cursorEntry = entryItem.index
-                    root.cursorChip = root.firstShownChip(entryItem.index)
-                    root.forceActiveFocus()
+                    root.leaveRowFilter(rowFilter, entryItem.index)
                     event.accepted = true
                   }
                 }

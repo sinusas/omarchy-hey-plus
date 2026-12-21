@@ -344,13 +344,19 @@ function menuSettingsCount(sections) {
 
 // The entries a keyboard cursor can stop on: rows, and each chip of a chip row. Returns
 // [{ entry, chip }] with indexes into menuEntries.
-function cursorStops(entries) {
+// filters: what an opened long row's filter box holds, by section; a chip it hides is no
+// stop.
+function cursorStops(entries, filters) {
   var stops = []
+  var typed = filters || {}
   for (var i = 0; i < entries.length; i++) {
     var entry = entries[i]
     if (entry.heading !== undefined) continue
     if (entry.chips) {
-      for (var c = 0; c < entry.chips.length; c++) stops.push({ entry: i, chip: c })
+      for (var c = 0; c < entry.chips.length; c++) {
+        if (entry.filter !== undefined && !matchesFilter(entry.chips[c], typed[entry.filter])) continue
+        stops.push({ entry: i, chip: c })
+      }
     } else {
       stops.push({ entry: i, chip: -1 })
     }
@@ -360,8 +366,8 @@ function cursorStops(entries) {
 
 // Up and down go to the next row (the first choice of a chip row, or the one nearest the
 // same position); left and right walk the choices of a chip row.
-function moveCursor(entries, entryIndex, chipIndex, dx, dy) {
-  var stops = cursorStops(entries)
+function moveCursor(entries, entryIndex, chipIndex, dx, dy, filters) {
+  var stops = cursorStops(entries, filters)
   if (stops.length === 0) return { entry: -1, chip: -1 }
   var at = -1
   for (var i = 0; i < stops.length; i++) {

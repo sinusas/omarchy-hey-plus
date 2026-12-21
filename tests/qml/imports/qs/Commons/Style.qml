@@ -14,10 +14,11 @@ QtObject {
     xxs: 4,
     hairline: 1
   })
-  readonly property var font: ({ family: "monospace", caption: 12, body: 14 })
+  readonly property var font: ({ family: "monospace", caption: 12, body: 14, bodySmall: 13, title: 16, icon: 16 })
   readonly property int normalBorderWidth: 1
   readonly property int cornerRadius: 6
 
+  function space(value) { return value }
   function controlFill() { return "#202020" }
   function hoverFillFor() { return "#303030" }
   function hoverStateColor(foreground) { return foreground }

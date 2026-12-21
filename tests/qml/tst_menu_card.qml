@@ -1,0 +1,89 @@
+import QtQuick
+import QtTest
+import "../../src"
+
+// The row menu's long-row filter with real key presses (second review, 2026-12-20).
+TestCase {
+  id: testCase
+  name: "MenuCard"
+  when: windowShown
+  width: 500
+  height: 900
+
+  QtObject {
+    id: fakeActions
+    property var lookups: ({})
+    function lookupsFor(account) {
+      return { loaded: true, workflows: [], collections: [],
+        labels: Array.from({ length: 12 }, function(_, i) { return { id: String(i + 1), name: i === 11 ? "Zoo" : "Bird " + (i + 1) } }) }
+    }
+    function loadLookups() {}
+    function cachedThread() { return null }
+    function readThread() {}
+    property var ran: []
+    function run(action) { ran = ran.concat([action]); return true }
+    function undoLast() {}
+  }
+
+  RowMenuCard {
+    id: card
+    width: 480
+    height: 860
+    actions: fakeActions
+  }
+
+  function openedLabels() {
+    card.openMenu({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread", "", "")
+    card.choose({ kind: "moreChips", section: "label" })
+    wait(50)
+    return card.entries.findIndex(function(e) { return e.filter === "label" })
+  }
+
+  function init() { fakeActions.ran = [] }
+
+  function inFilterBox() {
+    var focused = testCase.Window.activeFocusItem
+    return !!focused && String(focused.placeholderText || "").indexOf("Filter") === 0
+  }
+
+  function test_typing_filters_and_each_way_out_gives_the_keys_back_to_the_menu() {
+    var keys = [Qt.Key_Escape, Qt.Key_Down, Qt.Key_Return]
+    for (var k = 0; k < keys.length; k++) {
+      var row = openedLabels()
+      verify(row >= 0)
+      keyClick(Qt.Key_Z)
+      compare(card.rowFilters.label, "z")
+      verify(inFilterBox(), "the filter box has the keys while typing")
+      keyClick(keys[k])
+      verify(!inFilterBox(), "key " + keys[k] + " gives the keys back to the menu")
+      compare(testCase.Window.activeFocusItem, card)
+      // The cursor is on Zoo, the one chip that shows.
+      compare(card.cursorEntry, row)
+      compare(card.cursorChip, 11)
+      card.close()
+    }
+  }
+
+  function test_hidden_chips_cannot_be_reached_or_picked() {
+    var row = openedLabels()
+    keyClick(Qt.Key_Z)
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Left)
+    compare(card.cursorChip, 11)
+    keyClick(Qt.Key_Return)
+    compare(fakeActions.ran.length, 1)
+    compare(fakeActions.ran[0].labelName, "Zoo")
+  }
+
+  function test_no_match_selects_nothing_in_that_row() {
+    var row = openedLabels()
+    keyClick(Qt.Key_Q)
+    keyClick(Qt.Key_Q)
+    keyClick(Qt.Key_Down)
+    verify(!inFilterBox())
+    verify(card.cursorEntry !== row)
+    card.cursorEntry = row
+    card.cursorChip = 0
+    compare(card.current(), null)
+  }
+}

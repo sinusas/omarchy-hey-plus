@@ -433,27 +433,49 @@ Item {
     var account = String(accountId || "")
     var current = lookupsFor(account)
     if (current.loaded && force !== true) return
+    // read: which of the three came back whole (the settings wait for all of them before
+    // they count anything as every one of a kind). A failed one lets the next call try again.
     setLookup(account, "loaded", true)
-    call(["hey", "collection", "list"], account, stillCurrent(function(exitCode, stdout) {
-      if (exitCode === 0) setLookup(account, "collections", RowMenu.parseCollections(stdout))
-    }))
-    call(["hey", "label", "list"], account, stillCurrent(function(exitCode, stdout) {
-      if (exitCode === 0) setLookup(account, "labels", RowMenu.parseCollections(stdout))
-    }))
-    call(["hey", "workflow", "list"], account, stillCurrent(function(exitCode, stdout) {
-      if (exitCode !== 0) return
+    setLookup(account, "read", { collections: false, labels: false, workflows: false })
+    var done = function(kind, value) {
+      if (value === null) { setLookup(account, "loaded", false); return }
+      setLookup(account, kind, value)
+      var read = {}
+      var old = lookupsFor(account).read || {}
+      for (var k in old) read[k] = old[k]
+      read[kind] = true
+      setLookup(account, "read", read)
+    }
+    call(["hey", "collection", "list"], account, function(exitCode, stdout) {
+      done("collections", exitCode === 0 ? RowMenu.parseCollections(stdout) : null)
+    })
+    call(["hey", "label", "list"], account, function(exitCode, stdout) {
+      done("labels", exitCode === 0 ? RowMenu.parseCollections(stdout) : null)
+    })
+    call(["hey", "workflow", "list"], account, function(exitCode, stdout) {
+      if (exitCode !== 0) { done("workflows", null); return }
       var list = RowMenu.parseWorkflowList(stdout)
       var flows = []
       var left = list.length
-      if (left === 0) setLookup(account, "workflows", [])
+      var failed = false
+      if (left === 0) done("workflows", [])
       list.forEach(function(entry, index) {
-        call(["hey", "workflow", "view", entry.id], account, stillCurrent(function(code, out) {
+        call(["hey", "workflow", "view", entry.id], account, function(code, out) {
           flows[index] = code === 0 ? RowMenu.parseWorkflow(out) : null
+          if (flows[index] === null) failed = true
           left -= 1
-          if (left === 0) setLookup(account, "workflows", flows.filter(function(flow) { return flow !== null }))
-        }))
+          if (left === 0) done("workflows", failed ? null : flows)
+        })
       })
-    }))
+    })
+  }
+
+  // Whether every account's collections, labels and workflows have been read whole.
+  function lookupsComplete(accountIds) {
+    return (accountIds || []).every(function(id) {
+      var read = lookupsFor(id).read || {}
+      return read.collections === true && read.labels === true && read.workflows === true
+    })
   }
 
   function loadContacts(accountId) {

@@ -1379,4 +1379,22 @@ TestCase {
     compare(service.searchItems[0].unread, false)
     compare(service.searching, false)
   }
+
+  function test_lookups_count_as_complete_only_once_all_three_are_read_and_a_failure_tries_again() {
+    settle()
+    service.actions.loadLookups("1")
+    compare(service.actions.lookupsComplete(["1"]), false)
+    findHeyCommand(["collection", "list"]).complete(0, '{"ok":true,"data":[{"id":1,"name":"Trips"}]}', "")
+    findHeyCommand(["label", "list"]).complete(1, "", '{"ok":false,"error":"Rate limited"}')
+    findHeyCommand(["workflow", "list"]).complete(0, '{"ok":true,"data":[]}', "")
+    compare(service.actions.lookupsComplete(["1"]), false)
+    // The failed read is tried again the next time.
+    service.actions.loadLookups("1")
+    verify(findHeyCommand(["label", "list"]) !== null)
+    findHeyCommand(["collection", "list"]).complete(0, '{"ok":true,"data":[{"id":1,"name":"Trips"}]}', "")
+    findHeyCommand(["label", "list"]).complete(0, '{"ok":true,"data":[{"id":2,"name":"Receipts"}]}', "")
+    findHeyCommand(["workflow", "list"]).complete(0, '{"ok":true,"data":[]}', "")
+    compare(service.actions.lookupsComplete(["1"]), true)
+    compare(service.actions.lookupsComplete(["1", "2"]), false)
+  }
 }

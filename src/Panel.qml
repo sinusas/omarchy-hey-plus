@@ -198,11 +198,19 @@ Panel {
   }
 
   // Each account's workflows and collections, for the settings page to list.
-  function loadMenuLookups() {
+  // The accounts whose collections, labels and workflows the settings list.
+  readonly property var menuLookupAccounts: {
     var ids = service.accounts.map(function(account) { return String(account.id) })
       .filter(function(id) { return id !== "all" })
-    if (ids.length === 0) ids = [""]
-    ids.forEach(function(id) { service.actions.loadLookups(id) })
+    return ids.length === 0 ? [""] : ids
+  }
+  // All of them read whole: until then a settings chip for one of them does nothing (one
+  // toggle could otherwise turn into "all", or "all" back into too short a list).
+  readonly property bool menuLookupsComplete: service.actions.lookups !== undefined
+    && service.actions.lookupsComplete(menuLookupAccounts)
+
+  function loadMenuLookups() {
+    menuLookupAccounts.forEach(function(id) { service.actions.loadLookups(id) })
   }
 
   // A label or collection chip under an empty Search box: its search, ready to add words to.
@@ -236,6 +244,7 @@ Panel {
   // Shows or hides one workflow, collection or label in the row menu (key: hiddenMenuWorkflows,
   // hiddenMenuCollections or hiddenMenuLabels).
   function toggleMenuName(key, name) {
+    if (key !== "hiddenMenuChoices" && !menuLookupsComplete) return
     if (key === "hiddenMenuChoices") {
       var choices = service.hiddenMenuChoices.filter(function(entry) { return entry !== name })
       if (choices.length === service.hiddenMenuChoices.length) choices.push(name)
@@ -2126,9 +2135,11 @@ Panel {
 
                         Button {
                           required property var modelData
+                          readonly property bool waiting: modelData.key !== "hiddenMenuChoices" && !root.menuLookupsComplete
                           text: modelData.label
                           selected: modelData.shown
-                          opacity: modelData.shown ? 1 : 0.45
+                          enabled: !waiting
+                          opacity: waiting ? 0.3 : modelData.shown ? 1 : 0.45
                           tooltipText: modelData.shown ? "In the menu: click to leave it out" : "Left out: click to show it"
                           foreground: modelData.danger ? root.urgent : root.foreground
                           background: "transparent"
@@ -2149,7 +2160,8 @@ Panel {
               Text {
                 visible: root.menuChoicesOpen
                 width: parent.width
-                text: "Click a choice to leave it out (dimmed) or bring it back; the keys still work. A section goes when you leave all of it out. With every collection, label or workflow left out, one made later starts left out too; while any is in, new ones start in."
+                text: (root.menuLookupsComplete ? "" : "Reading your collections, labels and workflows: those wait until every account's are in. ")
+                  + "Click a choice to leave it out (dimmed) or bring it back; the keys still work. A section goes when you leave all of it out. With every collection, label or workflow left out, one made later starts left out too; while any is in, new ones start in."
                 textFormat: Text.PlainText
                 color: root.dim
                 font.family: root.fontFamily

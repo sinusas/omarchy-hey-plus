@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.sinusas.hey-plus",
   "name": "HEY Plus",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Kevin Sinusas",
   "license": "MIT",
   "description": "Your HEY email in the Omarchy bar. Read, file, search and reply to your mail from a panel. Open another window only when you want to. Unofficial; builds on 37signals' HEY plugin.",
@@ -28,7 +28,7 @@
     "defaultSection": "right",
     "defaults": {
       "notify": false,
-      "openAction": "tui"
+      "openAction": "app"
     },
     "schema": [
       {
@@ -40,16 +40,10 @@
       {
         "key": "openAction",
         "type": "enum",
-        "label": "Open emails in",
+        "label": "Open in HEY with",
         "options": ["app", "tui", "browser"],
-        "defaultValue": "tui"
-      },
-      {
-        "key": "openButtonAction",
-        "type": "enum",
-        "label": "The reader's open button opens in",
-        "options": ["app", "tui", "browser"],
-        "defaultValue": "app"
+        "defaultValue": "app",
+        "description": "Where a notification's click, the reader's open button and Open in go."
       },
       {
         "key": "barIcon",
@@ -69,7 +63,7 @@
         "key": "factsLine",
         "type": "enum",
         "label": "Line under HEY",
-        "options": ["rotate", "first", "off"],
+        "options": ["rotate", "first", "latest", "off"],
         "defaultValue": "rotate"
       },
       {
@@ -97,6 +91,13 @@
         "label": "Also count as me",
         "defaultValue": "",
         "description": "Extra addresses for from:me and to:me in search, separated by commas."
+      },
+      {
+        "key": "meNot",
+        "type": "string",
+        "label": "Not me",
+        "defaultValue": "",
+        "description": "Found addresses to leave out of from:me and to:me, separated by commas."
       }
     ]
   }

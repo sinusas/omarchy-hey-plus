@@ -32,7 +32,7 @@ of that and adds:
 
 | | |
 |---|---|
-| ![Reading a thread in the panel](docs/screenshots/reader.png) | ![The row menu](docs/screenshots/menu.png) |
+| ![Reading a thread in the panel](docs/screenshots/reader.png) | ![The More… menu under an open email](docs/screenshots/menu.png) |
 | **Read** a thread without leaving the bar | **File** it from the row menu |
 | ![The Screener tab](docs/screenshots/screener.png) | ![Search with from:me](docs/screenshots/search.png) |
 | **Screen** new senders in or out | **Search** everything, `from:me` included |

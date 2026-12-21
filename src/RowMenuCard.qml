@@ -691,7 +691,12 @@ FocusScope {
                 font.pixelSize: Style.font.bodySmall
                 Component.onCompleted: if (entryItem.modelData.filter !== undefined) {
                   text = root.rowFilters[entryItem.modelData.filter] || ""
-                  if (entryItem.modelData.filter === root.focusFilter) forceActiveFocus()
+                  // Once: a later rebuild (back from the date picker, say) leaves the keys
+                  // with the menu.
+                  if (entryItem.modelData.filter === root.focusFilter) {
+                    forceActiveFocus()
+                    root.focusFilter = ""
+                  }
                 }
                 onTextChanged: if (entryItem.modelData.filter !== undefined) root.setRowFilter(entryItem.modelData.filter, text)
                 Keys.onPressed: function(event) {

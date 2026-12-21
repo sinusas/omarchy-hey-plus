@@ -1194,7 +1194,7 @@ TestCase {
     verify(service.actions.undoLast())
     compare(returned.text, "Second")
     compare(service.actions.pendingSend, null)
-    compare(service.actions.takeReturnedSend().text, "Second")
+    compare(service.actions.takeReturnedSend("1").text, "Second")
   }
 
   function test_failed_sends_all_wait_to_go_back_in_the_box_in_order() {
@@ -1205,11 +1205,11 @@ TestCase {
     findHeyCommand(["reply"]).complete(1, "", '{"ok":false,"error":"Network down","code":"network"}')
     findHeyCommand(["forward"]).complete(1, "", '{"ok":false,"error":"Network down","code":"network"}')
     compare(service.actions.returnedSends.length, 2)
-    compare(service.actions.takeReturnedSend().text, "First")
-    var second = service.actions.takeReturnedSend()
+    compare(service.actions.takeReturnedSend("1").text, "First")
+    var second = service.actions.takeReturnedSend("1")
     compare(second.kind, "forward")
     compare(second.to, "sam@example.com")
-    compare(service.actions.takeReturnedSend(), null)
+    compare(service.actions.takeReturnedSend("1"), null)
   }
 
   function test_a_box_that_keeps_failing_is_retried_once_not_forever() {
@@ -1301,7 +1301,7 @@ TestCase {
     compare(service.actions.pendingSends.length, 0)
     service.actions.tickSends()
     verify(findHeyCommand(["reply"]) === null)
-    compare(service.actions.takeReturnedSend().text, "Held")
+    compare(service.actions.takeReturnedSend("1").text, "Held")
     // The queue is free for whoever signs in next.
     compare(service.actions.busy, false)
   }
@@ -1415,18 +1415,161 @@ TestCase {
     compare(service.actions.pendingSends.length, 0)
     service.signedOut()
     verify(findHeyCommand(["reply"]) === null)
-    compare(service.actions.takeReturnedSend("").text, "Due")
+    compare(service.actions.takeReturnedSend("1").text, "Due")
   }
 
-  function test_a_draft_goes_back_only_to_the_mail_account_that_wrote_it() {
+  // Signs in as the person with these account ids. auth status names only the CLI's
+  // account filter, "all" for everyone, so it can't tell people apart.
+  function signInAs(ids) {
     beginRefresh()
-    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true,"mail_account":"ann@example.com"}}', "")
-    compare(service.identity, "ann@example.com")
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true,"mail_account":"all"}}', "")
+    var list = ids.map(function(id) { return { id: id, name: "Account " + id } }).concat([{ id: "all", name: "All" }])
+    findHeyProcess("account").complete(0, JSON.stringify({ ok: true, data: list }), "")
+    findHeyProcess("box").complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    finishKeptBoxes()
+    compare(service.busy, false)
+  }
+
+  function test_a_draft_goes_back_only_to_the_accounts_that_wrote_it() {
+    signInAs(["11"])
+    compare(service.identity, "11")
     service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Ann's words" })
     service.signedOut()
     compare(service.identity, "")
-    compare(service.actions.takeReturnedSend("bob@example.com"), null)
-    compare(service.actions.takeReturnedSend("ann@example.com").text, "Ann's words")
+    compare(service.actions.takeReturnedSend(""), null)
+    signInAs(["22"])
+    compare(service.identity, "22")
+    compare(service.actions.takeReturnedSend(service.identity), null)
+    compare(service.actions.takeReturnedSend("all"), null)
+    // An account added since still counts as the same person.
+    compare(service.actions.takeReturnedSend("11,33").text, "Ann's words")
+  }
+
+  function test_someone_else_signing_in_between_reads_starts_over_without_the_last_ones_mail() {
+    signInAs(["11"])
+    service.notifications = [{ id: "7", topicId: "70", accountId: "11", unread: true }]
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Ann's words" })
+    compare(service.actions.pendingSends.length, 1)
+    // No sign-out in between: the next read lists other accounts.
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true,"mail_account":"all"}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"22","name":"Bob"},{"id":"all","name":"All"}]}', "")
+    compare(service.notifications.length, 0)
+    compare(service.actions.pendingSends.length, 0)
+    compare(service.identity, "")
+    // The held reply is the first person's draft, and a fresh read starts for the new one.
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    tick()
+    verify(findProbeProcess().running)
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true,"mail_account":"all"}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"22","name":"Bob"},{"id":"all","name":"All"}]}', "")
+    compare(service.identity, "22")
+    compare(service.authenticated, true)
+    compare(service.actions.takeReturnedSend(service.identity), null)
+    compare(service.actions.takeReturnedSend("11").text, "Ann's words")
+  }
+
+  function test_seen_marks_after_signing_back_in_wait_for_a_stale_one_then_go() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "1", unread: true }]
+    service.markRead(service.notifications[0])
+    var stale = findHeyCommand(["seen", "7"])
+    verify(stale !== null)
+    service.signedOut()
+    settle()
+    service.notifications = [{ id: "8", topicId: "80", accountId: "1", unread: true }]
+    service.markRead(service.notifications[0])
+    verify(findHeyCommand(["seen", "8"]) === null, "waits for the one still running")
+    stale.complete(0, '{"ok":true,"data":null}', "")
+    tick()
+    verify(findHeyCommand(["seen", "8"]) !== null)
+  }
+
+  function test_workflow_changes_and_a_new_collection_read_the_feed_again() {
+    settle()
+    var item = { id: "5", topicId: "50", accountId: "", unread: false, workflows: [] }
+    service.feedNotifications = [item]
+    service.actions.run({ kind: "workflow", workflowId: "601", workflowName: "Action", stageId: "1", stageName: "Do" }, item, "feed")
+    findHeyCommand(["workflow", "add"]).complete(0, '{"ok":true,"data":null}', "")
+    var read = findHeyCommand(["box", "view", "feedbox"])
+    verify(read !== null, "a workflow add reads The Feed again")
+    read.complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyCommand(["box", "view", "trailbox"]).complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    service.actions.undoLast()
+    findHeyCommand(["workflow", "remove"]).complete(0, '{"ok":true,"data":null}', "")
+    read = findHeyCommand(["box", "view", "feedbox"])
+    verify(read !== null, "and its undo")
+    read.complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyCommand(["box", "view", "trailbox"]).complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    service.actions.run({ kind: "newCollection" }, item, "feed", { text: "Trips" })
+    findHeyCommand(["collection", "create"]).complete(0, '{"ok":true,"data":{"id":501,"name":"Trips"}}', "")
+    findHeyCommand(["collection", "add"]).complete(0, '{"ok":true,"data":{}}', "")
+    verify(findHeyCommand(["box", "view", "feedbox"]) !== null, "a new collection too")
+  }
+
+  function test_an_older_feed_read_cannot_overwrite_a_newer_one() {
+    settle()
+    service.readGlance(0)
+    var older = findHeyCommand(["box", "view", "feedbox"])
+    service.readGlance(0)
+    var newer = null
+    for (var i = 0; i < ProcessRegistry.processes.length; i++) {
+      var command = processCommand(ProcessRegistry.processes[i])
+      if (ProcessRegistry.processes[i] !== older && ProcessRegistry.processes[i].running
+          && command[1] === "box" && command[3] === "feedbox") newer = ProcessRegistry.processes[i]
+    }
+    verify(older !== null && newer !== null && older !== newer)
+    newer.complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    compare(service.feedNotifications.length, 0)
+    older.complete(0, JSON.stringify({ ok: true, data: { postings: [{ id: 5, topic_id: 50, app_url: "https://app.hey.com/topics/50",
+      seen: true, summary: "Old", created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z" }] } }), "")
+    compare(service.feedNotifications.length, 0, "the older answer is dropped")
+  }
+
+  function test_a_search_typed_before_the_account_list_waits_for_it() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    service.search("lunch")
+    compare(service.searching, true)
+    verify(findHeyCommand(["search"]) === null, "no search on the CLI's default account")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"1","name":"Personal"},{"id":"2","name":"Work"}]}', "")
+    compare(processCommand(findHeyCommand(["search"])), ["hey", "search", "lunch", "--json", "--account=all"])
+  }
+
+  function test_workflow_stages_are_read_a_few_at_a_time() {
+    settle()
+    service.actions.loadLookups("")
+    var list = Array.from({ length: 10 }, function(_, i) { return { id: 600 + i, name: "Flow " + i } })
+    findHeyCommand(["workflow", "list"]).complete(0, JSON.stringify({ ok: true, data: list }), "")
+    function running() {
+      var n = 0
+      for (var i = 0; i < ProcessRegistry.processes.length; i++) {
+        var command = processCommand(ProcessRegistry.processes[i])
+        if (ProcessRegistry.processes[i].running && command[1] === "workflow" && command[2] === "view") n++
+      }
+      return n
+    }
+    compare(running(), service.actions.workflowReadsAtOnce)
+    for (var done = 0; done < 10; done++) {
+      var view = findHeyCommand(["workflow", "view"])
+      var id = processCommand(view)[3]
+      view.complete(0, JSON.stringify({ ok: true, data: { id: Number(id), name: "Flow", stages: [] } }), "")
+      verify(running() <= service.actions.workflowReadsAtOnce)
+    }
+    compare(service.actions.lookupsFor("").workflows.length, 10)
+  }
+
+  function test_drafts_come_back_oldest_first_when_some_were_queued_and_some_held() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "", unread: true }]
+    service.actions.run({ kind: "move", to: "asidebox" }, service.notifications[0], "unread")
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Older" })
+    service.actions.flushSend()
+    service.actions.run({ kind: "reply" }, replyItem("10", "100"), "unread", { text: "Newer" })
+    service.signedOut()
+    compare(service.actions.takeReturnedSend("1").text, "Older")
+    compare(service.actions.takeReturnedSend("1").text, "Newer")
   }
 
   function test_seen_marks_queued_before_a_sign_out_are_not_sent_after_it() {

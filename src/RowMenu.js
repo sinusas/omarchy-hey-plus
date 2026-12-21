@@ -454,7 +454,19 @@ function dayString(date) {
 // undo (null when there is none), and what the panel shows at once (drop the row, or
 // flip its seen state). The plan for reply, forward, share and new collection is made
 // in RowActions (they wait, or need an answer first).
+// refile: a posting in The Feed or Paper Trail keeps its collections, labels and workflows
+// from when those boxes were read, so a change to them (and its undo) reads them again.
+var filingKinds = ["workflow", "workflowRemove", "collectionAdd", "collectionRemove", "labelAdd", "labelRemove"]
 function actionPlan(action, item, tab, extra) {
+  var plan = basePlan(action, item, tab, extra)
+  if (plan && filingKinds.indexOf(str(action.kind)) >= 0) {
+    plan.refile = true
+    if (plan.undo) plan.undo.refile = true
+  }
+  return plan
+}
+
+function basePlan(action, item, tab, extra) {
   if (!action || !item) return null
   var id = str(item.id)
   var topic = str(item.topicId)
@@ -674,16 +686,21 @@ function parseCollections(stdout) {
 
 function parseWorkflowList(stdout) { return parseCollections(stdout) }
 
-// A whole list for the menu and its settings: null when the answer is not a list or holds
-// more than lookupListLimit (it would be cut, and a cut list must not count as complete).
+// A whole list for the menu and its settings: null when the answer is not a list, holds
+// more than lookupListLimit (it would be cut), or has an entry without a usable id and
+// name. A list with a hole in it must not count as complete.
 var lookupListLimit = 1000
 function parseLookupList(stdout) {
   var data = jsonData(stdout)
   if (!Array.isArray(data) || data.length > lookupListLimit) return null
   var out = []
   for (var i = 0; i < data.length; i++) {
-    if (!data[i] || data[i].id === undefined) continue
-    out.push({ id: str(data[i].id), name: str(data[i].name).slice(0, 80) })
+    var entry = data[i]
+    if (!entry || typeof entry !== "object") return null
+    var id = entry.id
+    if (typeof id === "number" ? !isFinite(id) : (typeof id !== "string" || id.trim() === "")) return null
+    if (typeof entry.name !== "string") return null
+    out.push({ id: str(id), name: entry.name.slice(0, 80) })
   }
   return out
 }

@@ -28,7 +28,9 @@ Item {
   // neither ready nor which threads are new — and the header says to upgrade.
   property bool cliOutdated: false
   property bool authenticated: true
-  // The signed-in mail account (auth status), "" when unknown. A held draft keeps it.
+  // Who is signed in: the ids of the HEY accounts listed (Model.accountIdentity), "" until
+  // the list has come in. A held draft keeps it; a list with none of the same accounts is
+  // someone else, who gets a fresh start (as after a sign-out).
   property string identity: ""
   // The account list has come in (or turned out not to exist) since the last sign-in.
   property bool accountsKnown: false
@@ -283,8 +285,6 @@ Item {
       refreshing = false
       return
     }
-    // Set before authenticated, which wakes the panel to offer drafts back.
-    identity = result.value.data.authenticated === true ? String(result.value.data.mail_account || "") : ""
     authenticated = result.value.data.authenticated === true
     if (!authenticated) {
       signedOut()
@@ -379,6 +379,7 @@ Item {
     screenerItems = null
     screenerCount = 0
     _searchRequest++
+    _searchHeld = null
     searchItems = null
     searching = false
     searchNote = ""
@@ -687,9 +688,17 @@ Item {
     readGlanceBoxes(["feedbox", "trailbox"])
   }
 
+  // Each box's reads are numbered: an answer that comes after a newer read was asked for
+  // (a change, then its undo) is dropped, retry bookkeeping and all, so it can't put back
+  // what the newer one replaced.
+  property var _glanceReadNumber: ({})
+
   function readGlanceBoxes(boxes) {
     boxes.forEach(function(box) {
+      var number = (root._glanceReadNumber[box] || 0) + 1
+      root._glanceReadNumber[box] = number
       rowActions.call(["hey", "box", "view", box, "--limit", "50", "--account=all"], "", rowActions.stillCurrent(function(exitCode, stdout) {
+        if (root._glanceReadNumber[box] !== number) return
         var parsed = exitCode === 0 ? Model.parseNotifications(stdout, 50, root.accounts) : { ok: false }
         var retried = {}
         for (var key in root._glanceRetried) retried[key] = root._glanceRetried[key]
@@ -750,6 +759,7 @@ Item {
   // dropped. from:me / to:me first read your addresses (accounts, then contacts).
   function search(text) {
     var request = ++_searchRequest
+    _searchHeld = null
     var query = Search.parseQuery(text)
     searchNote = query.error
     if (Search.isEmpty(query)) {
@@ -758,6 +768,12 @@ Item {
       return
     }
     searching = true
+    // Until the account list is in, a search can't say which accounts to cover: it waits
+    // for the list (onAccountsKnownChanged).
+    if (!accountsKnown) {
+      _searchHeld = String(text)
+      return
+    }
     if (Search.needsMe(query) && myAddressesStale()) {
       readMyAddresses(function() { if (request === root._searchRequest) root.runSearch(request, query) })
       return
@@ -787,6 +803,14 @@ Item {
   // Searches cover every account (as the Imbox and the search chips do), not the CLI's
   // default one.
   readonly property string searchScope: accountCount > 0 ? "all" : ""
+  // A search typed before the account list came in, run once it has (null: none).
+  property var _searchHeld: null
+  onAccountsKnownChanged: {
+    if (!accountsKnown || _searchHeld === null) return
+    var text = _searchHeld
+    _searchHeld = null
+    search(text)
+  }
 
   function runCollectionSearch(request, query) {
     rowActions.call(["hey", "collection", "list", "--all"], searchScope, function(listExit, listOut, listErr) {
@@ -1091,7 +1115,18 @@ Item {
         root.refreshing = false
         return
       }
+      var who = Model.accountIdentity(parsed.accounts)
+      if (root.identity !== "" && who !== "" && !Model.sameOwner(root.identity, who)) {
+        // Someone else signed in since the last read, with no sign-out seen in between:
+        // what was kept for the one before goes, as at a sign-out (held sends become their
+        // drafts), and the read starts over for the new one.
+        root.signedOut()
+        Qt.callLater(root.refresh)
+        return
+      }
       root.accounts = parsed.accounts
+      // Set before accountsKnown, which wakes the panel to offer drafts back.
+      root.identity = who
       root.accountsKnown = true
       root.fetchNotifications(true)
     }
@@ -1231,7 +1266,9 @@ Item {
     }
     property int session: -1
     onExited: function(exitCode) {
-      if (session !== root._session) return
+      // One from before a sign-out: its answer is dropped, but seen marks asked for since
+      // (after signing back in) waited for it to end.
+      if (session !== root._session) { Qt.callLater(root.runNextRead); return }
       var stdout = String(readStdout.text || root._readOutput || "")
       var stderr = String(readStderr.text || root._readError || "")
       if (exitCode !== 0) {

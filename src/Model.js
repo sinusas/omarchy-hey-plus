@@ -599,6 +599,29 @@ function parseAccounts(raw) {
   return { ok: true, error: "", accounts: accounts }
 }
 
+// Who is signed in, as far as the plugin can tell: the ids of the HEY accounts the CLI
+// lists (auth status names only the CLI's account filter, "all" for everyone). "" when
+// there are none to go by.
+function accountIdentity(accounts) {
+  var ids = []
+  for (var i = 0; i < (accounts || []).length; i++) {
+    var id = String(accounts[i] && accounts[i].id || "")
+    if (id !== "" && ids.indexOf(id) === -1) ids.push(id)
+  }
+  return ids.sort().join(",")
+}
+
+// The same person: the two share an account (one added or removed keeps the rest). An
+// empty identity is nobody's.
+function sameOwner(first, second) {
+  var a = String(first || ""), b = String(second || "")
+  if (a === "" || b === "") return false
+  var ids = b.split(",")
+  var mine = a.split(",")
+  for (var i = 0; i < mine.length; i++) if (ids.indexOf(mine[i]) !== -1) return true
+  return false
+}
+
 function parseNotifications(raw, limit, accounts) {
   var result = parseJson(raw)
   if (!result.ok) return { ok: false, error: result.error, items: [] }

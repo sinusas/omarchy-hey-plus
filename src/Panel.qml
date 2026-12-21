@@ -724,8 +724,8 @@ Panel {
   // is sent or put away.
   // Returned drafts wait while no one is signed in (a sign-out turns held sends into them).
   function showReturnedSend() {
-    if (!root.opened || rowCard.composing || root.needsSetup || !service.authenticated) return
-    // Only the mail account that wrote it gets it back.
+    if (!root.opened || rowCard.composing || root.needsSetup || !service.authenticated || !service.accountsKnown) return
+    // Only whoever wrote it gets it back (their accounts, once the list is in).
     var send = service.actions.takeReturnedSend(service.identity)
     if (send) rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
   }
@@ -739,7 +739,11 @@ Panel {
       searchPicksOpened = ({})
     }
     function onAuthenticatedChanged() { if (service.authenticated) Qt.callLater(root.showReturnedSend) }
-    function onAccountsKnownChanged() { if (service.accountsKnown && root.opened) root.preloadMenuLookups() }
+    function onAccountsKnownChanged() {
+      if (!service.accountsKnown) return
+      if (root.opened) root.preloadMenuLookups()
+      Qt.callLater(root.showReturnedSend)
+    }
   }
 
   Connections {

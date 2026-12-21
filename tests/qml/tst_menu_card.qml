@@ -116,6 +116,22 @@ TestCase {
     card.close()
   }
 
+  function test_a_filter_box_left_does_not_take_the_keys_back_later() {
+    openedLabels()
+    verify(inFilterBox())
+    keyClick(Qt.Key_Escape)
+    verify(!inFilterBox())
+    // The date picker, then back: the menu is made again with the label row still open.
+    card.choose({ kind: "bubbleDate" })
+    compare(card.mode, "date")
+    card.back()
+    wait(50)
+    compare(card.mode, "menu")
+    verify(card.entries.findIndex(function(e) { return e.filter === "label" }) >= 0)
+    verify(!inFilterBox(), "the menu keeps the keys")
+    card.close()
+  }
+
   function test_a_section_key_skips_chips_the_filter_hides() {
     card.openMenu({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread", "", "")
     card.choose({ kind: "moreChips", section: "collection" })

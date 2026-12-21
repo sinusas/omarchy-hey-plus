@@ -520,3 +520,12 @@ test("parseLookupList is a whole list or nothing", () => {
   const many = JSON.stringify({ ok: true, data: Array.from({ length: RowMenu.lookupListLimit + 1 }, (_, i) => ({ id: i, name: "L" + i })) })
   assert.equal(RowMenu.parseLookupList(many), null)
 })
+
+test("parseLookupList turns down a list with a broken entry", () => {
+  const list = (entries) => JSON.stringify({ ok: true, data: entries })
+  assert.deepEqual(RowMenu.parseLookupList(list([{ id: "7", name: "Trips" }])), [{ id: "7", name: "Trips" }])
+  for (const bad of [{ name: "No id" }, { id: null, name: "Null id" }, { id: "", name: "Blank id" },
+    { id: 2 }, { id: 3, name: null }, null, "Trips", [4]]) {
+    assert.equal(RowMenu.parseLookupList(list([{ id: 1, name: "Trips" }, bad])), null, JSON.stringify(bad))
+  }
+})

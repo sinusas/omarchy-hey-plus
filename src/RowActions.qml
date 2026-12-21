@@ -16,6 +16,8 @@ Item {
   property var service: null
   property int undoWindowMs: 10000
   property int sendDelayMs: 10000
+  // How many workflows' stages are read at the same time (loadLookups).
+  readonly property int workflowReadsAtOnce: 4
 
   // { accountId: { collections, labels, workflows, loaded } }
   property var lookups: ({})
@@ -146,14 +148,7 @@ Item {
     case "bubbleDate":
       return runPlan(RowMenu.actionPlan({ kind: "bubble", when: String(more.day || "") }, item, tab), item)
     }
-    var plan = RowMenu.actionPlan(action, item, tab, more)
-    // A posting in The Feed or Paper Trail keeps its collections, labels and workflows from
-    // when those boxes were read: a change to them reads them again (the undo too).
-    if (plan && /^(collection|label|workflow)(Add|Remove)$/.test(String(action.kind))) {
-      plan.refile = true
-      if (plan.undo) plan.undo.refile = true
-    }
-    return runPlan(plan, item)
+    return runPlan(RowMenu.actionPlan(action, item, tab, more), item)
   }
 
   function runPlan(plan, item, isUndo) {
@@ -247,8 +242,8 @@ Item {
     if (send.kind === "reply" && send.text.trim() === "") return false
     if (send.kind === "forward" && !RowMenu.plausibleAddress(send.to)) return false
     clearUndo()
-    // owner: the signed-in mail account, so a draft returned after a sign-out is offered
-    // only to that account again (takeReturnedSend).
+    // owner: who is signed in (service.identity), so a draft returned after a sign-out is
+    // offered only to them again (takeReturnedSend).
     var waiting = { kind: send.kind, item: item, text: send.text, to: send.to, dueAtMs: Date.now() + sendDelayMs,
       owner: String(service.identity || "") }
     pendingSends = pendingSends.concat([waiting])
@@ -312,12 +307,12 @@ Item {
     sendCancelled(send)
   }
 
-  // The oldest send of this mail account's to put back in the box, or null. Another
-  // account's drafts stay where they are (nobody else is shown them).
+  // The oldest send of this person's to put back in the box, or null. Someone else's
+  // drafts stay where they are (nobody else is shown them), and so do all of them while
+  // nobody can be told apart (an empty identity).
   function takeReturnedSend(identity) {
-    var who = String(identity || "")
     for (var i = 0; i < returnedSends.length; i++) {
-      if (String(returnedSends[i].owner || "") !== who) continue
+      if (!Model.sameOwner(returnedSends[i].owner, identity)) continue
       var send = returnedSends[i]
       returnedSends = returnedSends.slice(0, i).concat(returnedSends.slice(i + 1))
       return send
@@ -364,7 +359,8 @@ Item {
     _queue = []
     _running = false
     sendTimer.stop()
-    var back = pendingSends.concat(queuedSends)
+    // Oldest first, as returnedSends keeps them: the queued ones were due first.
+    var back = queuedSends.concat(pendingSends).sort(function(a, b) { return a.dueAtMs - b.dueAtMs })
     if (back.length > 0) {
       returnedSends = returnedSends.concat(back)
       pendingSends = []
@@ -423,6 +419,7 @@ Item {
           if (ok) {
             service.flashActionStatus("In " + clean + " (new)")
             setUndo({ plan: plan.undo, item: item })
+            if (plan.refile) service.readGlance(0)
             service.settleAfterAction(false)
           } else {
             service.failAction(errorText(out, err, "Made " + clean + ", but could not add the email"))
@@ -490,18 +487,27 @@ Item {
     call(["hey", "workflow", "list", "--all"], account, function(exitCode, stdout) {
       var list = exitCode === 0 ? RowMenu.parseLookupList(stdout) : null
       if (list === null) { done("workflows", null); return }
+      // Each workflow's stages take a read of their own: a few at a time, not all at once.
+      // A failed one ends the rest (the list counts as not read); a sign-out drops the
+      // answers (call), so nothing more is started for the person signed out.
       var flows = []
+      var next = 0
       var left = list.length
       var failed = false
-      if (left === 0) done("workflows", [])
-      list.forEach(function(entry, index) {
-        call(["hey", "workflow", "view", entry.id], account, function(code, out) {
+      if (left === 0) { done("workflows", []); return }
+      var readNext = function() {
+        if (failed || next >= list.length) return
+        var index = next++
+        call(["hey", "workflow", "view", list[index].id], account, function(code, out) {
+          if (failed) return
           flows[index] = code === 0 ? RowMenu.parseWorkflow(out) : null
-          if (flows[index] === null) failed = true
+          if (flows[index] === null) { failed = true; done("workflows", null); return }
           left -= 1
-          if (left === 0) done("workflows", failed ? null : flows)
+          if (left === 0) done("workflows", flows)
+          else readNext()
         })
-      })
+      }
+      for (var w = 0; w < Math.min(root.workflowReadsAtOnce, list.length); w++) readNext()
     })
   }
 

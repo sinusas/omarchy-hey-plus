@@ -267,7 +267,7 @@ hey --account all watch --events added,updated,deleted,new,resync
 hey thread read <topic> --json
 hey screener list [--count] --json
 hey screener approve <id> [--box=<box>] --json | screener deny <id> --json
-hey search [text] [--from=<who>] [--to=<who>] [--attachment=<kind>] --json
+hey search [text] [--from=<who>] [--to=<who>] [--attachment=<kind>] [--label=<name>] --json [--account=all]
 hey contact list --all --json                         # for from:me and contact suggestions
 hey seen | unseen | ignore | stop-ignoring | spam | trash | restore <id> --json
 hey move <id> --to=<box> --json
@@ -276,11 +276,19 @@ hey reply <topic> --dry-run | --message=<text> --json
 hey forward <topic> --to=<address> --json
 hey thread update <topic> --name=<name> | thread comment <topic> --message=<note> --json
 hey share | unshare <topic> --json
-hey collection list | add | remove | create ... --json
-hey workflow list | view | add | move | remove ... --json
+hey collection list --all | add | remove | create ... --json
+hey collection view <id> --limit <n> --json            # for collection: search
+hey label list --all | add <id> --to=<label> | remove <id> --from=<label> --json
+hey workflow list --all | view | add | move | remove ... --json
+hey contact deliver <contact> --to=imbox|feed|papertrail --json   # only after you click Yes
 hey [--account <id>] tui --instance omarchy [--topic <topic>] [--screener] [--remote]
 omarchy-notification-send --app-name HEY ...
 ```
+
+Commands for one account add `--account=<id>`; searches add `--account=all` when you have more
+than one. `contact deliver` changes a HEY setting: where that sender's future email goes (a move
+to The Feed also ends a bundle). It runs only when you answer Yes to "Always send email from …
+there?", and the panel can't undo it.
 
 Each command has a 30-second limit and a cap on how much output it may return. The long-running
 `hey watch` ends with the shell that started it.

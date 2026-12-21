@@ -300,8 +300,11 @@ temporary_config="$backup_dir/shell.demo.json"
 # where the tray was. The tray and the agents icon are left out (they would show what
 # happens to be running here); the clock is real, and the demo's mail times count back from it.
 default_layout='{"left":[{"id":"omarchy.menu"},{"id":"omarchy.workspaces"}],"right":[]}'
+# Only a layout object replaces the fallback (a stock file without one, or unreadable, keeps it).
+stock_layout=""
 [[ -f $omarchy_path/config/omarchy/shell.json ]] \
-  && default_layout=$(jq -c '.bar.layout // empty' "$omarchy_path/config/omarchy/shell.json")
+  && stock_layout=$(jq -c '.bar.layout | objects' "$omarchy_path/config/omarchy/shell.json" 2>/dev/null || true)
+[[ -n $stock_layout ]] && default_layout=$stock_layout
 jq --argjson layout "$default_layout" '
   .bar.layout = ($layout | .right = ([{"id":"io.github.sinusas.hey-plus"}]
     + [(.right // [])[] | select(.id != "omarchy.tray" and .id != "omarchy.agents" and .id != "io.github.sinusas.hey-plus")]))

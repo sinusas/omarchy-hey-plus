@@ -224,6 +224,10 @@ Panel {
   }
 
   // A label or collection chip under an empty Search box: its search, ready to add words to.
+  // The search chips: names shown per group before "+N more…", and the groups opened.
+  readonly property int searchPickFold: 8
+  property var searchPicksOpened: ({})
+
   function searchFor(key, name) {
     var value = /\s/.test(name) ? "\"" + name + "\"" : name
     searchField.text = key + ":" + value + " "
@@ -521,6 +525,12 @@ Panel {
   // The menu from the list sits at the bottom of the panel: the list scrolls so the email
   // it is for stays in view above it.
   readonly property bool menuFromList: rowCard.mode === "menu" && rowCard.menuFrom !== "read"
+  // Room the menu from the list leaves above it for the email it is for (about one row).
+  readonly property real listRowRoom: menuFromList ? Style.space(100) : 0
+  onMenuFromListChanged: if (!menuFromList && panelFlick) {
+    panelFlick.bottomMargin = 0
+    panelFlick.contentY = Math.min(panelFlick.contentY, Math.max(0, panelFlick.contentHeight - panelFlick.height))
+  }
 
   function keepSelectionAboveCard() {
     if (!menuFromList || !notificationColumn || !panelFlick) return
@@ -531,7 +541,10 @@ Panel {
     var rowTop = wrapper.mapToItem(panelFlick, 0, 0).y
     var rowBottom = rowTop + wrapper.height
     var cardTop = rowCard.mapToItem(panelFlick, 0, 0).y
-    var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
+    // The card covers the list's bottom: that much more scroll room, so the last emails
+    // can come up above it too.
+    panelFlick.bottomMargin = Math.max(0, panelFlick.height - cardTop + margin)
+    var maxY = Math.max(0, panelFlick.contentHeight + panelFlick.bottomMargin - panelFlick.height)
     if (rowBottom > cardTop - margin) panelFlick.contentY = Math.min(maxY, panelFlick.contentY + rowBottom - cardTop + margin)
     else if (rowTop < margin) panelFlick.contentY = Math.max(0, panelFlick.contentY + rowTop - margin)
   }
@@ -723,6 +736,7 @@ Panel {
       rowCard.forget()
       searchPause.stop()
       searchField.text = ""
+      searchPicksOpened = ({})
     }
     function onAuthenticatedChanged() { if (service.authenticated) Qt.callLater(root.showReturnedSend) }
     function onAccountsKnownChanged() { if (service.accountsKnown && root.opened) root.preloadMenuLookups() }
@@ -857,7 +871,7 @@ Panel {
       ? settingsHeader.implicitHeight + settingsContent.implicitHeight + Style.space(24)
       : rowCard.active
         ? Math.max(fixedContent.implicitHeight + notificationContent.implicitHeight + Style.space(12),
-            fixedContent.implicitHeight + Style.space(8) + rowCard.implicitHeight)
+            fixedContent.implicitHeight + Style.space(8) + rowCard.implicitHeight + root.listRowRoom)
         : fixedContent.implicitHeight + notificationContent.implicitHeight + Style.space(12),
       // More… under the thread may use the whole screen, so the menu need not scroll.
       Style.space(rowCard.menuOverReader ? 4000 : rowCard.active ? 760 : 600))
@@ -1259,46 +1273,88 @@ Panel {
               }
             }
 
-            // With the box empty: your labels and collections, a click searches one.
-            Repeater {
-              model: searchField.text.trim() !== "" ? [] : [
-                { key: "label", title: "Labels", names: root.menuLookupNames.labels },
-                { key: "collection", title: "Collections", names: root.menuLookupNames.collections }
-              ].filter(function(group) { return group.names.length > 0 })
+            // With the box empty: your labels and collections, a click searches one. Past
+            // eight a group folds behind "+N more…"; the whole of it scrolls past a few rows,
+            // so a long list cannot push the panel off the screen.
+            Flickable {
+              id: searchPicks
+              width: parent.width
+              visible: searchPickColumn.implicitHeight > 0
+              height: visible ? Math.min(searchPickColumn.implicitHeight, Style.space(200)) : 0
+              contentWidth: width
+              contentHeight: searchPickColumn.implicitHeight
+              clip: true
+              boundsBehavior: Flickable.StopAtBounds
+              interactive: contentHeight > height
+              ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-              Flow {
-                id: searchPickRow
-                required property var modelData
-                width: parent.width
+              Column {
+                id: searchPickColumn
+                width: searchPicks.width
                 spacing: Style.space(4)
 
-                Text {
-                  height: Style.space(24)
-                  width: Style.space(84)
-                  text: searchPickRow.modelData.title
-                  textFormat: Text.PlainText
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                  verticalAlignment: Text.AlignVCenter
-                }
-
                 Repeater {
-                  model: searchPickRow.modelData.names
+                  model: searchField.text.trim() !== "" ? [] : [
+                    { key: "label", title: "Labels", names: root.menuLookupNames.labels },
+                    { key: "collection", title: "Collections", names: root.menuLookupNames.collections }
+                  ].filter(function(group) { return group.names.length > 0 })
 
-                  Button {
+                  Flow {
+                    id: searchPickRow
                     required property var modelData
-                    text: modelData
-                    tooltipText: "Search " + searchPickRow.modelData.key + ":" + modelData
-                    foreground: root.foreground
-                    background: "transparent"
-                    accent: Commons.Color.accent
-                    bordered: true
-                    fontFamily: root.fontFamily
-                    fontSize: Style.font.bodySmall
-                    horizontalPadding: Style.space(7)
-                    verticalPadding: Style.space(2)
-                    onClicked: root.searchFor(searchPickRow.modelData.key, modelData)
+                    readonly property bool folded: modelData.names.length > root.searchPickFold && !root.searchPicksOpened[modelData.key]
+                    width: parent.width
+                    spacing: Style.space(4)
+
+                    Text {
+                      height: Style.space(24)
+                      width: Style.space(84)
+                      text: searchPickRow.modelData.title
+                      textFormat: Text.PlainText
+                      color: root.dim
+                      font.family: root.fontFamily
+                      font.pixelSize: Style.font.caption
+                      verticalAlignment: Text.AlignVCenter
+                    }
+
+                    Repeater {
+                      model: searchPickRow.folded ? searchPickRow.modelData.names.slice(0, root.searchPickFold) : searchPickRow.modelData.names
+
+                      Button {
+                        required property var modelData
+                        text: modelData
+                        tooltipText: "Search " + searchPickRow.modelData.key + ":" + modelData
+                        foreground: root.foreground
+                        background: "transparent"
+                        accent: Commons.Color.accent
+                        bordered: true
+                        fontFamily: root.fontFamily
+                        fontSize: Style.font.bodySmall
+                        horizontalPadding: Style.space(7)
+                        verticalPadding: Style.space(2)
+                        onClicked: root.searchFor(searchPickRow.modelData.key, modelData)
+                      }
+                    }
+
+                    Button {
+                      visible: searchPickRow.folded
+                      text: "+" + (searchPickRow.modelData.names.length - root.searchPickFold) + " more…"
+                      tooltipText: "Show all " + searchPickRow.modelData.names.length
+                      foreground: root.dim
+                      background: "transparent"
+                      accent: Commons.Color.accent
+                      bordered: true
+                      fontFamily: root.fontFamily
+                      fontSize: Style.font.bodySmall
+                      horizontalPadding: Style.space(7)
+                      verticalPadding: Style.space(2)
+                      onClicked: {
+                        var opened = {}
+                        for (var key in root.searchPicksOpened) opened[key] = root.searchPicksOpened[key]
+                        opened[searchPickRow.modelData.key] = true
+                        root.searchPicksOpened = opened
+                      }
+                    }
                   }
                 }
               }
@@ -1711,7 +1767,7 @@ Panel {
         x: 0
         y: root.menuFromList ? Math.max(topY, parent.height - height) : topY
         width: parent.width
-        height: Math.max(0, Math.min(implicitHeight, parent.height - topY))
+        height: Math.max(0, Math.min(implicitHeight, parent.height - topY - root.listRowRoom))
         onYChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         onModeChanged: if (root.menuFromList) Qt.callLater(root.keepSelectionAboveCard)
         actions: service.actions

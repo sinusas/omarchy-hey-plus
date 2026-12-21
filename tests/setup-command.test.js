@@ -1,6 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = require("node:fs")
+const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } = require("node:fs")
 const { tmpdir } = require("node:os")
 const path = require("node:path")
 const { once } = require("node:events")
@@ -33,13 +33,22 @@ function setupLockDirectory(runtimeDir) {
   return path.join(runtimeDir, `io.github.sinusas.hey-plus-${process.getuid()}`, "setup-lock")
 }
 
+// Whether someone holds an flock on the path, read from /proc/locks. Probing with
+// `flock -n` took the lock for a moment, and a setup command starting just then found it
+// taken and exited as "already running" (the test then waited for a lock that never came).
+function lockHeld(lockPath) {
+  let inode
+  try { inode = statSync(lockPath).ino } catch { return false }
+  return readFileSync("/proc/locks", "utf8").split("\n").some(line => {
+    const fields = line.trim().split(/\s+/)
+    return fields[1] === "FLOCK" && fields.some(field => /^[0-9a-f]+:[0-9a-f]+:\d+$/.test(field) && field.endsWith(":" + inode))
+  })
+}
+
 async function waitForLock(lockPath) {
   const deadline = Date.now() + 10000
-  await new Promise(resolve => setTimeout(resolve, 25))
   while (Date.now() < deadline) {
-    const probe = spawnSync("flock", ["-n", lockPath, "true"])
-    if (probe.status === 1) return
-    assert.equal(probe.status, 0, probe.stderr?.toString())
+    if (lockHeld(lockPath)) return
     await new Promise(resolve => setTimeout(resolve, 10))
   }
   assert.fail("setup command did not acquire its lock")

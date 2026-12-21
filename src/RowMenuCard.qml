@@ -70,6 +70,8 @@ FocusScope {
 
   visible: active
   implicitHeight: card.implicitHeight
+  // Whether the menu has to scroll (for tests).
+  readonly property bool menuScrolls: menuFlick.interactive
 
   function openMenu(target, inTab, section, from) {
     if (!target) return
@@ -315,9 +317,14 @@ FocusScope {
     anchors.fill: parent
     // The docked menu's own panel: padding, its title strip, and the gap under that.
     readonly property real menuPanelChrome: Style.space(8) * 2 + menuClose.implicitHeight + Style.space(4)
-    implicitHeight: header.implicitHeight + Style.space(10) + (root.menuOverReader
-      ? reader.implicitHeight + Style.space(12) + menuPanelChrome + menuColumn.implicitHeight
-      : root.mode === "menu" ? menuColumn.implicitHeight
+    // The least of the thread left in view above that menu.
+    readonly property real menuReaderRoom: Style.space(150)
+    // Under the thread, the same sum menuFlick's height takes back off (header margin, gap,
+    // thread, gap, menu panel, bottom margin): any difference made a short email's menu scroll.
+    implicitHeight: root.menuOverReader
+      ? Style.space(10) + header.implicitHeight + Style.space(8) + Math.max(menuReaderRoom, reader.implicitHeight)
+        + Style.space(12) + menuPanelChrome + menuColumn.implicitHeight + Style.space(10)
+      : header.implicitHeight + Style.space(10) + (root.mode === "menu" ? menuColumn.implicitHeight
       : root.mode === "read" ? reader.implicitHeight
       : root.mode === "date" ? datePicker.implicitHeight : composer.implicitHeight) + Style.space(20)
     color: Commons.Color.popups.background
@@ -501,7 +508,7 @@ FocusScope {
       anchors.margins: root.menuOverReader ? Style.space(18) : Style.space(10)
       height: root.menuOverReader
         ? Math.min(menuColumn.implicitHeight, Math.max(Style.space(80), card.height - (header.y + header.height)
-            - Style.space(8) - Style.space(150) - Style.space(12) - card.menuPanelChrome - Style.space(10)))
+            - Style.space(8) - card.menuReaderRoom - Style.space(12) - card.menuPanelChrome - Style.space(10)))
         : Math.max(0, card.height - (header.y + header.height + Style.space(6)) - Style.space(10))
       contentWidth: width
       contentHeight: menuColumn.implicitHeight

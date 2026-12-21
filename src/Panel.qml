@@ -206,6 +206,8 @@ Panel {
   }
   // All of them read whole: until then a settings chip for one of them does nothing (one
   // toggle could otherwise turn into "all", or "all" back into too short a list).
+  // An account list that comes in while the panel is open gets its menus read too.
+  onMenuLookupAccountsChanged: if (opened && service.authenticated && !needsSetup) loadMenuLookups()
   readonly property bool menuLookupsComplete: service.actions.lookups !== undefined
     && service.actions.lookupsComplete(menuLookupAccounts)
 
@@ -566,6 +568,9 @@ Panel {
     service.checkSetupRunning()
     service.refreshIfStale()
     service.readGlance()
+    // The menu's collections, labels and workflows, read now (once a session) so the first
+    // menu opens at its full size instead of growing when they come in.
+    if (service.authenticated && !needsSetup) loadMenuLookups()
     Qt.callLater(function() {
       if (root.stateFilter === "search" && searchField.text === "") searchField.forceActiveFocus()
       else keyCatcher.forceActiveFocus()

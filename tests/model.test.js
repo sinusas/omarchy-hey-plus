@@ -106,7 +106,8 @@ test("boundedCaptureCommand caps stdout and stderr at one detectable extra byte"
     "bash", "-c",
     "printf '%100s' '' | tr ' ' x; printf '%100s' '' | tr ' ' y >&2"
   ], 16, 8)
-  const result = spawnSync(command[0], command.slice(1), { encoding: "utf8" })
+  const result = spawnSync(command[0], command.slice(1), { encoding: "utf8", timeout: 10000 })
+  assert.equal(result.error, undefined, "the wrapper finished")
 
   assert.deepEqual(command.slice(0, 4), ["setpriv", "--pdeathsig", "TERM", "bash"])
   assert.equal(Buffer.byteLength(result.stdout), 17)

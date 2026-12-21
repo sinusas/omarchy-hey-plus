@@ -88,7 +88,9 @@ var boundedCaptureScript = "stdout_limit=$1; stderr_limit=$2; deadline=$3; grace
   + "wait_for_group() { end=$((SECONDS + grace)); while kill -0 -- \"-$child_pid\" 2>/dev/null && [ \"$SECONDS\" -lt \"$end\" ]; do sleep 0.1; done; }; "
   + "cleanup_group() { if [ -n \"$child_pid\" ] && kill -0 -- \"-$child_pid\" 2>/dev/null; then kill -TERM -- \"-$child_pid\" 2>/dev/null || true; wait_for_group; kill -KILL -- \"-$child_pid\" 2>/dev/null || true; fi; }; "
   + "terminate_child() { if [ -n \"$child_pid\" ]; then kill -TERM -- \"-$child_pid\" 2>/dev/null || true; kill -TERM \"$child_pid\" 2>/dev/null || true; wait_for_group; kill -KILL -- \"-$child_pid\" 2>/dev/null || true; wait \"$child_pid\" 2>/dev/null || true; child_pid=; fi; }; "
-  + "stop_child() { trap '' HUP INT TERM USR1; stop_timer; terminate_child; exit 143; }; "
+  // Stopped: the pipes to head close first (the reply is dropped anyway), so no wait below
+  // can end up waiting on a head that in turn waits on this shell to close its pipe.
+  + "stop_child() { trap '' HUP INT TERM USR1; exec 3>&- 4>&-; stop_timer; terminate_child; exit 143; }; "
   + "trap 'timed_out=1' USR1; trap stop_child HUP INT TERM; "
   + "exec 3> >(head -c \"$((stdout_limit + 1))\"); out_pid=$!; "
   + "exec 4> >(head -c \"$((stderr_limit + 1))\" >&2 3>&-); err_pid=$!; "

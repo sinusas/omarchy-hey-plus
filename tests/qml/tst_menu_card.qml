@@ -86,4 +86,17 @@ TestCase {
     card.cursorChip = 0
     compare(card.current(), null)
   }
+
+  function test_more_from_a_short_email_is_tall_enough_not_to_scroll() {
+    card.openReader({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread")
+    card.choose({ kind: "menu" })
+    verify(card.menuOverReader)
+    wait(50)
+    card.height = card.implicitHeight
+    wait(50)
+    compare(card.height, card.implicitHeight)
+    verify(!card.menuScrolls, "the menu fits the card it asked for")
+    card.close()
+    card.height = 860
+  }
 }

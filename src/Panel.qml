@@ -207,12 +207,20 @@ Panel {
   // All of them read whole: until then a settings chip for one of them does nothing (one
   // toggle could otherwise turn into "all", or "all" back into too short a list).
   // An account list that comes in while the panel is open gets its menus read too.
-  onMenuLookupAccountsChanged: if (opened && service.authenticated && !needsSetup) loadMenuLookups()
-  readonly property bool menuLookupsComplete: service.actions.lookups !== undefined
+  onMenuLookupAccountsChanged: if (opened) preloadMenuLookups()
+  // Not before the account list is in: the "" fallback stands for an accountless CLI only.
+  readonly property bool menuLookupsComplete: service.accountsKnown && service.actions.lookups !== undefined
     && service.actions.lookupsComplete(menuLookupAccounts)
 
   function loadMenuLookups() {
+    if (!service.accountsKnown) return
     menuLookupAccounts.forEach(function(id) { service.actions.loadLookups(id) })
+  }
+
+  // Read early (opening the panel, the account list coming in), so the first menu opens at
+  // its full size instead of growing when they come in.
+  function preloadMenuLookups() {
+    if (service.authenticated && !needsSetup) loadMenuLookups()
   }
 
   // A label or collection chip under an empty Search box: its search, ready to add words to.
@@ -568,9 +576,7 @@ Panel {
     service.checkSetupRunning()
     service.refreshIfStale()
     service.readGlance()
-    // The menu's collections, labels and workflows, read now (once a session) so the first
-    // menu opens at its full size instead of growing when they come in.
-    if (service.authenticated && !needsSetup) loadMenuLookups()
+    preloadMenuLookups()
     Qt.callLater(function() {
       if (root.stateFilter === "search" && searchField.text === "") searchField.forceActiveFocus()
       else keyCatcher.forceActiveFocus()
@@ -706,7 +712,8 @@ Panel {
   // Returned drafts wait while no one is signed in (a sign-out turns held sends into them).
   function showReturnedSend() {
     if (!root.opened || rowCard.composing || root.needsSetup || !service.authenticated) return
-    var send = service.actions.takeReturnedSend()
+    // Only the mail account that wrote it gets it back.
+    var send = service.actions.takeReturnedSend(service.identity)
     if (send) rowCard.openComposer(send.kind, send.item, root.stateFilter, { text: send.text, to: send.to || "" }, false)
   }
 
@@ -718,6 +725,7 @@ Panel {
       searchField.text = ""
     }
     function onAuthenticatedChanged() { if (service.authenticated) Qt.callLater(root.showReturnedSend) }
+    function onAccountsKnownChanged() { if (service.accountsKnown && root.opened) root.preloadMenuLookups() }
   }
 
   Connections {

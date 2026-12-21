@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import "../../src"
 import "../../src/Model.js" as Model
+import "../../src/Search.js" as Search
 
 TestCase {
   name: "ServiceSetup"
@@ -1366,11 +1367,14 @@ TestCase {
   function test_collection_search_reads_the_collection_with_one_json_flag() {
     settle()
     service.search("collection:trip ferry")
+    // Every account's collections, not the CLI's default account's (settle has accounts).
     var list = findHeyCommand(["collection", "list"])
-    compare(processCommand(list), ["hey", "collection", "list", "--json"])
+    compare(processCommand(list), ["hey", "collection", "list", "--all", "--json", "--account=all"])
     list.complete(0, '{"ok":true,"data":[{"id":2,"name":"Trip planning"}]}', "")
+    // The newest collectionReadLimit threads, with a capture limit large enough for them.
     var view = findHeyCommand(["collection", "view"])
-    compare(processCommand(view), ["hey", "collection", "view", "2", "--all", "--json"])
+    compare(processCommand(view), ["hey", "collection", "view", "2", "--limit", String(Search.collectionReadLimit), "--json", "--account=all"])
+    compare(view.command[9], String(Search.collectionByteLimit))
     view.complete(0, '{"ok":true,"data":{"total_count":2,"postings":['
       + '{"id":1,"topic_id":10,"account_id":5,"name":"Ferry times","seen":false,"created_at":"2026-12-01T10:00:00Z"},'
       + '{"id":2,"topic_id":20,"account_id":5,"name":"Hotel","created_at":"2026-12-02T10:00:00Z"}]}}', "")
@@ -1396,5 +1400,116 @@ TestCase {
     findHeyCommand(["workflow", "list"]).complete(0, '{"ok":true,"data":[]}', "")
     compare(service.actions.lookupsComplete(["1"]), true)
     compare(service.actions.lookupsComplete(["1", "2"]), false)
+  }
+
+  // --- Second review of the release (2026-12-21) ---------------------------------------
+
+  function test_a_due_reply_still_queued_at_sign_out_comes_back_as_a_draft() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "", unread: true }]
+    service.actions.run({ kind: "move", to: "asidebox" }, service.notifications[0], "unread")
+    verify(findHeyCommand(["move"]) !== null)
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Due" })
+    // Its wait is over, but it queues behind the move.
+    service.actions.flushSend()
+    compare(service.actions.pendingSends.length, 0)
+    service.signedOut()
+    verify(findHeyCommand(["reply"]) === null)
+    compare(service.actions.takeReturnedSend("").text, "Due")
+  }
+
+  function test_a_draft_goes_back_only_to_the_mail_account_that_wrote_it() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true,"mail_account":"ann@example.com"}}', "")
+    compare(service.identity, "ann@example.com")
+    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Ann's words" })
+    service.signedOut()
+    compare(service.identity, "")
+    compare(service.actions.takeReturnedSend("bob@example.com"), null)
+    compare(service.actions.takeReturnedSend("ann@example.com").text, "Ann's words")
+  }
+
+  function test_seen_marks_queued_before_a_sign_out_are_not_sent_after_it() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "1", unread: true },
+      { id: "8", topicId: "80", accountId: "1", unread: true }]
+    service.markRead(service.notifications[0])
+    service.markRead(service.notifications[1])
+    var first = findHeyCommand(["seen", "7"])
+    verify(first !== null)
+    service.signedOut()
+    first.complete(0, '{"ok":true,"data":null}', "")
+    verify(findHeyCommand(["seen", "8"]) === null)
+  }
+
+  function test_a_probe_started_before_a_sign_out_cannot_sign_back_in() {
+    settle()
+    beginRefresh()
+    var probe = findProbeProcess()
+    verify(probe.running)
+    service.signedOut()
+    probe.complete(0, '{"ok":true,"data":{"authenticated":true,"mail_account":"ann@example.com"}}', "")
+    compare(service.authenticated, false)
+    compare(service.identity, "")
+    compare(service.refreshing, false)
+  }
+
+  function test_a_sign_out_clears_a_held_status_line() {
+    settle()
+    service.holdActionStatus("Sending reply in 1 s")
+    service.signedOut()
+    compare(service.actionStatus, "")
+  }
+
+  function test_the_account_list_is_known_only_once_it_has_come_in() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    compare(service.accountsKnown, false)
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"1","name":"Personal"}]}', "")
+    compare(service.accountsKnown, true)
+    service.signedOut()
+    compare(service.accountsKnown, false)
+  }
+
+  function test_searches_cover_every_account() {
+    settle()
+    service.search("lunch")
+    compare(processCommand(findHeyCommand(["search"])), ["hey", "search", "lunch", "--json", "--account=all"])
+  }
+
+  function test_a_cut_or_broken_list_does_not_count_as_complete() {
+    settle()
+    service.actions.loadLookups("1")
+    compare(processCommand(findHeyCommand(["label", "list"])), ["hey", "label", "list", "--all", "--json", "--account=1"])
+    findHeyCommand(["collection", "list"]).complete(0, '{"ok":true,"data":[]}', "")
+    findHeyCommand(["label", "list"]).complete(0, '{"ok":true,"data":[{"id":1,"na', "")
+    findHeyCommand(["workflow", "list"]).complete(0, '{"ok":true,"data":[]}', "")
+    compare(service.actions.lookupsComplete(["1"]), false)
+  }
+
+  function test_a_label_change_reads_the_feed_and_paper_trail_again() {
+    settle()
+    service.feedNotifications = [{ id: "5", topicId: "50", accountId: "", unread: false, labels: [] }]
+    service.actions.run({ kind: "labelAdd", labelId: "21", labelName: "Receipts" }, service.feedNotifications[0], "feed")
+    findHeyCommand(["label", "add"]).complete(0, '{"ok":true,"data":null}', "")
+    verify(findHeyCommand(["box", "view", "feedbox"]) !== null)
+  }
+
+  function test_yes_to_always_send_there_keeps_a_later_actions_undo() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "", unread: true, creator: "News",
+      creatorId: "42", creatorAddress: "news@example.com", creatorKind: "Person" },
+      { id: "8", topicId: "80", accountId: "", unread: true }]
+    var second = service.notifications[1]
+    service.actions.run({ kind: "move", to: "feedbox" }, service.notifications[0], "unread")
+    findHeyCommand(["move"]).complete(0, '{"ok":true,"data":{}}', "")
+    compare(service.deliveryOffer.to, "feed")
+    service.actions.run({ kind: "trash" }, second, "unread")
+    findHeyCommand(["trash"]).complete(0, '{"ok":true,"data":{}}', "")
+    compare(service.actions.undo.item.id, "8")
+    service.answerDelivery(true)
+    findHeyCommand(["contact", "deliver"]).complete(0, '{"ok":true,"data":null}', "")
+    // The trash can still be undone.
+    compare(service.actions.undo.item.id, "8")
   }
 }

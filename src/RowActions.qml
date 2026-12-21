@@ -71,12 +71,13 @@ Item {
   // One command, its output to the callback; the process goes away after. An answer that
   // comes after a sign-out (forgetAccountData) is dropped: nothing read or done for the
   // person signed in before reaches the panel again.
-  function call(command, accountId, callback) {
+  // stdoutLimit: a larger capture limit for the one read that needs it (a collection).
+  function call(command, accountId, callback, stdoutLimit) {
     var generation = _dataGeneration
     var proc = callComponent.createObject(root)
     // Assigned, not passed to createObject: an array given there loses its array type.
     proc.command = Model.boundedCaptureCommand(RowMenu.withFlags(command, flagsFor(accountId)),
-      Model.cliResponseByteLimit, Model.cliErrorByteLimit)
+      stdoutLimit || Model.cliResponseByteLimit, Model.cliErrorByteLimit)
     proc.exited.connect(function(exitCode) {
       var stdout = String(proc.stdout && proc.stdout.text || "")
       var stderr = String(proc.stderr && proc.stderr.text || "")
@@ -145,7 +146,14 @@ Item {
     case "bubbleDate":
       return runPlan(RowMenu.actionPlan({ kind: "bubble", when: String(more.day || "") }, item, tab), item)
     }
-    return runPlan(RowMenu.actionPlan(action, item, tab, more), item)
+    var plan = RowMenu.actionPlan(action, item, tab, more)
+    // A posting in The Feed or Paper Trail keeps its collections, labels and workflows from
+    // when those boxes were read: a change to them reads them again (the undo too).
+    if (plan && /^(collection|label|workflow)(Add|Remove)$/.test(String(action.kind))) {
+      plan.refile = true
+      if (plan.undo) plan.undo.refile = true
+    }
+    return runPlan(plan, item)
   }
 
   function runPlan(plan, item, isUndo) {
@@ -160,10 +168,17 @@ Item {
       runSequence(plan.commands, accountId, function(ok, stdout, stderr) {
         if (ok) {
           service.flashActionStatus(plan.done || "Done")
-          if (!isUndo && plan.deliveryOffer) service.offerDelivery(plan.deliveryOffer)
           if (plan.screener) service.readScreener()
           if (!isUndo && plan.undo) setUndo({ plan: plan.undo, item: item })
-          else if (!isUndo) clearUndo()
+          else if (!isUndo && !plan.keepsUndo) clearUndo()
+          // The offer knows its move's undo: Yes retires that one, not a later action's.
+          if (!isUndo && plan.deliveryOffer) {
+            var offer = {}
+            for (var key in plan.deliveryOffer) offer[key] = plan.deliveryOffer[key]
+            offer.undo = root.undo
+            service.offerDelivery(offer)
+          }
+          if (plan.refile) service.readGlance(0)
           service.settleAfterAction(false)
         } else {
           // Shown as done before HEY answered: put the row back as it was. The Imbox and the
@@ -172,7 +187,7 @@ Item {
           if (!isUndo && plan.unread !== undefined) service.setRowUnread(item.id, item.unread === true)
           if (!isUndo && (plan.drop || plan.unread !== undefined)) service.readGlance(0)
           service.failAction(errorText(stdout, stderr, "HEY could not do that"))
-          if (!isUndo) clearUndo()
+          if (!isUndo && !plan.keepsUndo) clearUndo()
         }
         next()
       })
@@ -184,8 +199,11 @@ Item {
   // The move's undo goes at once, so Z cannot take the thread back while the sender's
   // future email goes on to the new box.
   function runDelivery(offer) {
-    clearUndo()
-    return runPlan(RowMenu.deliveryPlan(offer), { id: "", accountId: offer ? offer.accountId : "" })
+    if (offer && offer.undo && undo === offer.undo) clearUndo()
+    var plan = RowMenu.deliveryPlan(offer)
+    // Whatever undo is current now belongs to a later action: it stays.
+    if (plan) plan.keepsUndo = true
+    return runPlan(plan, { id: "", accountId: offer ? offer.accountId : "" })
   }
 
   function setUndo(entry) {
@@ -216,7 +234,7 @@ Item {
     if (undo === null) return false
     var entry = undo
     clearUndo()
-    var plan = { running: "Undoing…", done: entry.plan.done || "Undone", commands: entry.plan.commands }
+    var plan = { running: "Undoing…", done: entry.plan.done || "Undone", commands: entry.plan.commands, refile: entry.plan.refile === true }
     if (entry.plan.special === "unshare") plan.running = "Turning the link off…"
     return runPlan(plan, entry.item, true)
   }
@@ -229,7 +247,10 @@ Item {
     if (send.kind === "reply" && send.text.trim() === "") return false
     if (send.kind === "forward" && !RowMenu.plausibleAddress(send.to)) return false
     clearUndo()
-    var waiting = { kind: send.kind, item: item, text: send.text, to: send.to, dueAtMs: Date.now() + sendDelayMs }
+    // owner: the signed-in mail account, so a draft returned after a sign-out is offered
+    // only to that account again (takeReturnedSend).
+    var waiting = { kind: send.kind, item: item, text: send.text, to: send.to, dueAtMs: Date.now() + sendDelayMs,
+      owner: String(service.identity || "") }
     pendingSends = pendingSends.concat([waiting])
     _countdownQuietUntilMs = 0
     showSendCountdown()
@@ -291,19 +312,24 @@ Item {
     sendCancelled(send)
   }
 
-  // The oldest send to put back in the box, or null.
-  function takeReturnedSend() {
-    if (returnedSends.length === 0) return null
-    var send = returnedSends[0]
-    returnedSends = returnedSends.slice(1)
-    return send
+  // The oldest send of this mail account's to put back in the box, or null. Another
+  // account's drafts stay where they are (nobody else is shown them).
+  function takeReturnedSend(identity) {
+    var who = String(identity || "")
+    for (var i = 0; i < returnedSends.length; i++) {
+      if (String(returnedSends[i].owner || "") !== who) continue
+      var send = returnedSends[i]
+      returnedSends = returnedSends.slice(0, i).concat(returnedSends.slice(i + 1))
+      return send
+    }
+    return null
   }
 
   function deliver(send) {
     var command = send.kind === "reply"
       ? RowMenu.replyCommand(send.item.topicId, send.text)
       : RowMenu.forwardCommand(send.item.topicId, send.to, send.text)
-    enqueue(function(next) {
+    var job = function(next) {
       service.holdActionStatus(send.kind === "reply" ? "Sending reply…" : "Forwarding…")
       call(command, send.item.accountId, function(exitCode, stdout, stderr) {
         root._countdownQuietUntilMs = Date.now() + 2000
@@ -320,20 +346,27 @@ Item {
         }
         next()
       })
-    })
+    }
+    // A sign-out before the job starts turns it back into a draft (forgetAccountData).
+    job.send = send
+    enqueue(job)
   }
 
   // Forgets what was read for the signed-in person (signing out): their threads,
   // contacts, collections and workflows, and the last change's undo.
   function forgetAccountData() {
     _dataGeneration += 1
+    // Held sends are not sent for a signed-out CLI, nor thrown away: they wait as returned
+    // drafts, which the panel offers again once their account is signed in
+    // (Panel.showReturnedSend). So do sends whose wait was over but which were still
+    // queued behind another action. (One already running may have reached HEY: not kept.)
+    var queuedSends = _queue.filter(function(job) { return job.send !== undefined }).map(function(job) { return job.send })
     _queue = []
     _running = false
-    // Held sends are not sent for a signed-out CLI, nor thrown away: they wait as returned
-    // drafts, which the panel offers again once someone is signed in (Panel.showReturnedSend).
     sendTimer.stop()
-    if (pendingSends.length > 0) {
-      returnedSends = returnedSends.concat(pendingSends)
+    var back = pendingSends.concat(queuedSends)
+    if (back.length > 0) {
+      returnedSends = returnedSends.concat(back)
       pendingSends = []
     }
     clearUndo()
@@ -446,15 +479,17 @@ Item {
       read[kind] = true
       setLookup(account, "read", read)
     }
-    call(["hey", "collection", "list"], account, function(exitCode, stdout) {
-      done("collections", exitCode === 0 ? RowMenu.parseCollections(stdout) : null)
+    // --all: the CLI's lists are paged; a short one would count as every one there is.
+    // An answer that is not a whole list (bad JSON, past the limit) is a failed read.
+    call(["hey", "collection", "list", "--all"], account, function(exitCode, stdout) {
+      done("collections", exitCode === 0 ? RowMenu.parseLookupList(stdout) : null)
     })
-    call(["hey", "label", "list"], account, function(exitCode, stdout) {
-      done("labels", exitCode === 0 ? RowMenu.parseCollections(stdout) : null)
+    call(["hey", "label", "list", "--all"], account, function(exitCode, stdout) {
+      done("labels", exitCode === 0 ? RowMenu.parseLookupList(stdout) : null)
     })
-    call(["hey", "workflow", "list"], account, function(exitCode, stdout) {
-      if (exitCode !== 0) { done("workflows", null); return }
-      var list = RowMenu.parseWorkflowList(stdout)
+    call(["hey", "workflow", "list", "--all"], account, function(exitCode, stdout) {
+      var list = exitCode === 0 ? RowMenu.parseLookupList(stdout) : null
+      if (list === null) { done("workflows", null); return }
       var flows = []
       var left = list.length
       var failed = false

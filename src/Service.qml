@@ -28,6 +28,10 @@ Item {
   // neither ready nor which threads are new — and the header says to upgrade.
   property bool cliOutdated: false
   property bool authenticated: true
+  // The signed-in mail account (auth status), "" when unknown. A held draft keeps it.
+  property string identity: ""
+  // The account list has come in (or turned out not to exist) since the last sign-in.
+  property bool accountsKnown: false
   property bool probed: false
   property bool setupRunning: false
   readonly property bool setupChecking: setupLockProcess.running
@@ -241,6 +245,7 @@ Item {
     // `refreshing` forever. The probe's bash wrapper always exits.
     _probeOutput = ""
     _probeErrorOutput = ""
+    probeProcess.session = _session
     probeProcess.running = true
   }
 
@@ -278,6 +283,8 @@ Item {
       refreshing = false
       return
     }
+    // Set before authenticated, which wakes the panel to offer drafts back.
+    identity = result.value.data.authenticated === true ? String(result.value.data.mail_account || "") : ""
     authenticated = result.value.data.authenticated === true
     if (!authenticated) {
       signedOut()
@@ -352,7 +359,15 @@ Item {
   function signedOut() {
     _session += 1
     accounts = []
+    accountsKnown = false
+    identity = ""
     authenticated = false
+    // Seen marks still waiting are not sent for a signed-out CLI; one running is let go.
+    _readQueue = []
+    _readingNotification = null
+    // A held line ("Sending reply in 1 s") has no one left to replace it.
+    actionStatusTimer.stop()
+    actionStatus = ""
     refreshing = false
     stopWatch()
     notifications = []
@@ -769,8 +784,12 @@ Item {
 
   // collection: reads that collection (HEY's search cannot filter by one) and narrows it
   // here (Search.filterCollection).
+  // Searches cover every account (as the Imbox and the search chips do), not the CLI's
+  // default one.
+  readonly property string searchScope: accountCount > 0 ? "all" : ""
+
   function runCollectionSearch(request, query) {
-    rowActions.call(["hey", "collection", "list"], "", function(listExit, listOut, listErr) {
+    rowActions.call(["hey", "collection", "list", "--all"], searchScope, function(listExit, listOut, listErr) {
       if (request !== root._searchRequest) return
       var found = listExit === 0 ? Search.findCollection(listOut, query.collection)
         : { error: rowActions.errorText(listOut, listErr, "HEY collections could not be read") }
@@ -780,14 +799,15 @@ Item {
         if (root.searchNote === "") root.searchNote = found.error
         return
       }
-      rowActions.call(["hey", "collection", "view", found.id, "--all"], "", function(exitCode, stdout, stderr) {
+      // The newest collectionReadLimit threads, with a capture limit that holds them.
+      rowActions.call(["hey", "collection", "view", found.id, "--limit", String(Search.collectionReadLimit)], searchScope, function(exitCode, stdout, stderr) {
         if (request !== root._searchRequest) return
         var rows = exitCode === 0 ? Search.parseCollection(stdout) : null
         root.searching = false
         root.searchItems = rows === null ? [] : Search.filterCollection(rows, query, root.meAddresses)
         if (rows === null && root.searchNote === "") root.searchNote = rowActions.errorText(stdout, stderr, "HEY collection could not be read")
         else if (root.searchNote === "") root.searchNote = Search.collectionShortfall(stdout)
-      })
+      }, Search.collectionByteLimit)
     })
   }
 
@@ -808,7 +828,7 @@ Item {
     }
     for (var i = 0; i < commands.length; i++) {
       (function(index) {
-        rowActions.call(commands[index], "", function(exitCode, stdout, stderr) { finish(index, exitCode, stdout, stderr) })
+        rowActions.call(commands[index], root.searchScope, function(exitCode, stdout, stderr) { finish(index, exitCode, stdout, stderr) })
       })(i)
     }
   }
@@ -869,7 +889,7 @@ Item {
   }
 
   function runNextRead() {
-    if (readProcess.running || _readQueue.length === 0) return
+    if (readProcess.running || _readQueue.length === 0 || !authenticated) return
     var queue = _readQueue.slice()
     _readingNotification = queue.shift()
     _readQueue = queue
@@ -884,6 +904,7 @@ Item {
     command.push("--json")
     readProcess.command = Model.boundedCaptureCommand(
       command, Model.cliResponseByteLimit, Model.cliErrorByteLimit)
+    readProcess.session = _session
     readProcess.running = true
   }
 
@@ -1000,7 +1021,14 @@ Item {
       waitForEnd: true
       onStreamFinished: root._probeErrorOutput = text
     }
+    property int session: -1
     onExited: function(exitCode) {
+      // Started before a sign-out (say the watch saw the sign-in end): it cannot sign
+      // anyone back in. The next refresh probes again.
+      if (session !== root._session) {
+        root.refreshing = false
+        return
+      }
       root.finishProbe(
         exitCode,
         String(probeStdout.text || root._probeOutput || ""),
@@ -1047,6 +1075,7 @@ Item {
             accountsProcess.running = true
           } else {
             root.accounts = []
+            root.accountsKnown = true
             root.fetchNotifications(false)
           }
         } else {
@@ -1063,6 +1092,7 @@ Item {
         return
       }
       root.accounts = parsed.accounts
+      root.accountsKnown = true
       root.fetchNotifications(true)
     }
   }
@@ -1199,7 +1229,9 @@ Item {
       waitForEnd: true
       onStreamFinished: root._readError = text
     }
+    property int session: -1
     onExited: function(exitCode) {
+      if (session !== root._session) return
       var stdout = String(readStdout.text || root._readOutput || "")
       var stderr = String(readStderr.text || root._readError || "")
       if (exitCode !== 0) {

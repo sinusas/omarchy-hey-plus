@@ -295,11 +295,12 @@ def extended(fixture, args):
         return reply(fixture.get("screener", []))
     if words and words[0] == "search":
         return reply(search_results(fixture, words[1:], now))
-    if words == ["collection", "list"]:
+    if words in (["collection", "list"], ["collection", "list", "--all"]):
         return reply(fixture.get("collections", []))
-    if words == ["label", "list"]:
+    if words in (["label", "list"], ["label", "list", "--all"]):
         return reply(fixture.get("labels", []))
-    if len(words) in (3, 4) and words[:2] == ["collection", "view"] and words[3:] in ([], ["--all"]):
+    if (len(words) >= 3 and words[:2] == ["collection", "view"]
+            and (words[3:] in ([], ["--all"]) or (len(words) == 5 and words[3] == "--limit" and words[4].isdigit()))):
         found = next((c for c in fixture.get("collections", []) if str(c["id"]) == words[2]), None)
         if found is None:
             return False
@@ -318,7 +319,7 @@ def extended(fixture, args):
             or (words[:2] in (["collection", "add"], ["collection", "remove"]) and len(words) >= 4) \
             or (words[:2] == ["contact", "deliver"] and len(words) == 4 and words[3].startswith("--to=")):
         return reply(None)
-    if words == ["workflow", "list"]:
+    if words in (["workflow", "list"], ["workflow", "list", "--all"]):
         return reply([{"id": w["id"], "name": w["name"]} for w in fixture.get("workflows", [])])
     if len(words) == 3 and words[:2] == ["workflow", "view"]:
         found = next((w for w in fixture.get("workflows", []) if str(w["id"]) == words[2]), None)

@@ -674,6 +674,20 @@ function parseCollections(stdout) {
 
 function parseWorkflowList(stdout) { return parseCollections(stdout) }
 
+// A whole list for the menu and its settings: null when the answer is not a list or holds
+// more than lookupListLimit (it would be cut, and a cut list must not count as complete).
+var lookupListLimit = 1000
+function parseLookupList(stdout) {
+  var data = jsonData(stdout)
+  if (!Array.isArray(data) || data.length > lookupListLimit) return null
+  var out = []
+  for (var i = 0; i < data.length; i++) {
+    if (!data[i] || data[i].id === undefined) continue
+    out.push({ id: str(data[i].id), name: str(data[i].name).slice(0, 80) })
+  }
+  return out
+}
+
 function parseWorkflow(stdout) {
   var data = jsonData(stdout)
   if (!data || data.id === undefined) return null
@@ -835,6 +849,8 @@ if (typeof module !== "undefined") {
     createdId: createdId,
     parseCollections: parseCollections,
     parseWorkflowList: parseWorkflowList,
+    parseLookupList: parseLookupList,
+    lookupListLimit: lookupListLimit,
     parseWorkflow: parseWorkflow,
     parseContacts: parseContacts,
     contactSuggestions: contactSuggestions,

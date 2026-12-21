@@ -77,7 +77,10 @@ function findCollection(listStdout, name) {
 }
 
 // The most collection threads read and filtered (all of them, short of a huge collection).
-var collectionReadLimit = 5000
+// A collection posting is about 4 KB of JSON: 2000 of them stay near 8 MB, well inside the
+// capture limit its read gets (collectionByteLimit).
+var collectionReadLimit = 2000
+var collectionByteLimit = 12 * 1024 * 1024
 
 // `hey collection view --json` as panel rows, each keeping what the filter looks at. Shown
 // like other search results: read-only (never unread, no bubble), each with its account.
@@ -322,6 +325,7 @@ if (typeof module !== "undefined") {
     collectionHasNote: collectionHasNote,
     collectionShortfall: collectionShortfall,
     collectionReadLimit: collectionReadLimit,
+    collectionByteLimit: collectionByteLimit,
     isEmpty: isEmpty,
     needsMe: needsMe,
     myAddresses: myAddresses,

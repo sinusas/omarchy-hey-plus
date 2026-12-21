@@ -511,3 +511,12 @@ test("an opened row's filter box hides chips from the cursor too", () => {
   // Nothing matching: the row has no stop at all.
   assert.equal(RowMenu.cursorStops(entries, { label: "qqq" }).filter(s => s.entry === row).length, 0)
 })
+
+test("parseLookupList is a whole list or nothing", () => {
+  assert.deepEqual(RowMenu.parseLookupList('{"ok":true,"data":[{"id":1,"name":"Trips"}]}'), [{ id: "1", name: "Trips" }])
+  assert.deepEqual(RowMenu.parseLookupList('{"ok":true,"data":[]}'), [])
+  assert.equal(RowMenu.parseLookupList('{"ok":true,"data":[{"id":1,"na'), null)
+  assert.equal(RowMenu.parseLookupList('{"ok":false,"error":"no"}'), null)
+  const many = JSON.stringify({ ok: true, data: Array.from({ length: RowMenu.lookupListLimit + 1 }, (_, i) => ({ id: i, name: "L" + i })) })
+  assert.equal(RowMenu.parseLookupList(many), null)
+})

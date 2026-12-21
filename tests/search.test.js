@@ -140,7 +140,8 @@ test("a collection is narrowed here: subject and preview words, from:, to:, labe
     posting(3, { summary: "ferry tickets" })
   ] } }))
   assert.equal(rows.length, 3)
-  assert.equal(rows[1].unread, true)
+  // Read-only like other results: never unread, no bubble.
+  assert.equal(rows[1].unread, false)
   const find = (text, me) => Search.filterCollection(rows, Search.parseQuery(text), me).map(r => r.id)
   assert.deepEqual(find("collection:x ferry"), ["3", "1"])
   assert.deepEqual(find('collection:x "ferry times"'), ["1"])
@@ -149,4 +150,30 @@ test("a collection is narrowed here: subject and preview words, from:, to:, labe
   assert.deepEqual(find("collection:x label:receipts"), ["2"])
   assert.equal(Search.parseQuery("collection:x has:pdf").error, Search.collectionHasNote)
   assert.equal(Search.parseCollection("nope"), null)
+})
+
+test("collection rows keep their account; from:me and to:me match your addresses exactly", () => {
+  const rows = Search.parseCollection(JSON.stringify({ ok: true, data: { total_count: 2, postings: [
+    { id: 1, topic_id: 10, account_id: 7, name: "From Jo", creator: { name: "Jo", email_address: "joann@example.com" },
+      addressed_contacts: [{ email_address: "joann@example.com" }] },
+    { id: 2, topic_id: 20, account_id: 7, name: "From me", creator: { name: "Ann", email_address: "Ann@Example.com" },
+      addressed_contacts: [{ email_address: "ann@example.com" }] }
+  ] } }))
+  assert.equal(rows[0].accountId, "7")
+  const me = ["ann@example.com"]
+  assert.deepEqual(Search.filterCollection(rows, Search.parseQuery("collection:x from:me"), me).map(r => r.id), ["2"])
+  assert.deepEqual(Search.filterCollection(rows, Search.parseQuery("collection:x to:me"), me).map(r => r.id), ["2"])
+  // A name still matches anywhere in it.
+  assert.deepEqual(Search.filterCollection(rows, Search.parseQuery("collection:x from:jo"), me).map(r => r.id), ["1"])
+})
+
+test("a collection bigger than what was read says the results are from its newest part", () => {
+  assert.equal(Search.collectionShortfall(JSON.stringify({ data: { total_count: 2, postings: [{}, {}] } })), "")
+  assert.equal(Search.collectionShortfall(JSON.stringify({ data: { total_count: 9000, postings: new Array(6000).fill({}) } })),
+    "Searched the newest " + Search.collectionReadLimit + " of 9000 threads in this collection")
+  // Matches past the 500th thread are found (the limit comes after the filter).
+  const postings = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, topic_id: i + 1, name: i === 599 ? "unique word" : "x",
+    active_at: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString() }))
+  const rows = Search.parseCollection(JSON.stringify({ data: { postings } }))
+  assert.deepEqual(Search.filterCollection(rows, Search.parseQuery("collection:x unique")).map(r => r.id), ["600"])
 })

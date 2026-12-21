@@ -217,10 +217,9 @@ function menuEntries(item, tab, lookups, fromReader, hidden, opened) {
   }
   var collectionRow = limitedChips(collectionChips, "collection", opened,
     [{ choice: "collection.new", label: "New…", action: { kind: "newCollection" } }])
-  if (collections.length > 0 || allCollections.length === 0) {
-    entries.push({ heading: "Collection", section: "collection" })
-    entries.push({ chips: collectionRow.chips, filter: collectionRow.filter, section: "collection" })
-  }
+  // There while any of it is: New… alone too, until the settings leave that out as well.
+  entries.push({ heading: "Collection", section: "collection" })
+  entries.push({ chips: collectionRow.chips, filter: collectionRow.filter, section: "collection" })
   // Labels only once there are some (HEY makes them elsewhere).
   var labels = (look.labels || []).filter(shownBy(leaveOut.labels))
   if (labels.length > 0) {

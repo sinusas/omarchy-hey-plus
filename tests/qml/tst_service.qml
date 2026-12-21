@@ -1362,4 +1362,21 @@ TestCase {
     // The Feed is read again, so a row a failed move took out comes back too.
     verify(findHeyCommand(["box", "view", "feedbox"]) !== null)
   }
+
+  function test_collection_search_reads_the_collection_with_one_json_flag() {
+    settle()
+    service.search("collection:trip ferry")
+    var list = findHeyCommand(["collection", "list"])
+    compare(processCommand(list), ["hey", "collection", "list", "--json"])
+    list.complete(0, '{"ok":true,"data":[{"id":2,"name":"Trip planning"}]}', "")
+    var view = findHeyCommand(["collection", "view"])
+    compare(processCommand(view), ["hey", "collection", "view", "2", "--all", "--json"])
+    view.complete(0, '{"ok":true,"data":{"total_count":2,"postings":['
+      + '{"id":1,"topic_id":10,"account_id":5,"name":"Ferry times","seen":false,"created_at":"2026-12-01T10:00:00Z"},'
+      + '{"id":2,"topic_id":20,"account_id":5,"name":"Hotel","created_at":"2026-12-02T10:00:00Z"}]}}', "")
+    compare(service.searchItems.length, 1)
+    compare(service.searchItems[0].accountId, "5")
+    compare(service.searchItems[0].unread, false)
+    compare(service.searching, false)
+  }
 }

@@ -402,13 +402,17 @@ test("labels: their own section once there are some, checked from the email's fo
   assert.equal(RowMenu.actionPlan({ kind: "labelAdd" }, item(), "unread"), null)
 })
 
-test("the settings leave workflows and collections out of the menu, a whole section when all are", () => {
+test("the settings leave workflows and collections out of the menu, a whole section when all of it is", () => {
   const all = labels(RowMenu.menuEntries(item(), "unread", lookups))
   assert.ok(all.includes("# Workflow"))
   const none = labels(RowMenu.menuEntries(item(), "unread", lookups, false,
     { workflows: ["Action"], collections: ["Road Trips", "School"] }))
   assert.ok(!none.includes("# Workflow"))
-  assert.ok(!none.includes("# Collection"))
+  // Every collection left out: New… alone keeps the section, until it is left out too.
+  assert.deepEqual(none.slice(none.indexOf("# Collection"), none.indexOf("# Collection") + 2), ["# Collection", "New…"])
+  const gone = labels(RowMenu.menuEntries(item(), "unread", lookups, false,
+    { collections: "all", choices: ["collection.new"] }))
+  assert.ok(!gone.includes("# Collection"))
   const some = labels(RowMenu.menuEntries(item(), "unread", lookups, false, { collections: ["School"] }))
   assert.ok(some.includes("Road Trips | New…"))
   // No collections at all: New… still offers the first.

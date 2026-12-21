@@ -76,13 +76,17 @@ function findCollection(listStdout, name) {
     : "No collection \"" + str(name) + "\": " + all.map(function(c) { return str(c.name) }).join(", ") }
 }
 
-// `hey collection view --json` as panel rows, each keeping what the filter looks at.
+// The most collection threads read and filtered (all of them, short of a huge collection).
+var collectionReadLimit = 5000
+
+// `hey collection view --json` as panel rows, each keeping what the filter looks at. Shown
+// like other search results: read-only (never unread, no bubble), each with its account.
 function parseCollection(stdout) {
   var data = jsonData(stdout)
   var postings = data && Array.isArray(data.postings) ? data.postings : null
   if (postings === null) return null
   var out = []
-  for (var i = 0; i < postings.length && i < 500; i++) {
+  for (var i = 0; i < postings.length && i < collectionReadLimit; i++) {
     var p = postings[i]
     if (!p || typeof p !== "object" || str(p.id) === "" || str(p.topic_id) === "") continue
     var creator = p.creator && typeof p.creator === "object" ? p.creator : {}
@@ -94,24 +98,41 @@ function parseCollection(stdout) {
     var people = function(list) {
       return (Array.isArray(list) ? list : []).map(function(c) { return (str(c && c.name) + " " + str(c && c.email_address)).toLowerCase() })
     }
+    var addresses = function(list) {
+      return (Array.isArray(list) ? list : []).map(function(c) { return str(c && c.email_address).toLowerCase().trim() })
+        .filter(function(a) { return a !== "" })
+    }
     out.push({
-      id: str(p.id).slice(0, 40), topicId: str(p.topic_id).slice(0, 40), accountId: "",
+      id: str(p.id).slice(0, 40), topicId: str(p.topic_id).slice(0, 40), accountId: str(p.account_id).slice(0, 40),
       title: str(p.name).replace(/\s+/g, " ").trim().slice(0, 300) || "(no subject)",
       excerpt: str(p.summary).replace(/\s+/g, " ").trim().slice(0, 300),
       creator: name, creatorName: name, initials: str(creator.initials).slice(0, 4) || initials(name),
       timestamp: stamp, timestampMs: isFinite(ms) ? ms : 0, url: url,
-      unread: p.seen === false, bubbledUp: false, search: true, collections: [], workflows: [],
+      unread: false, bubbledUp: false, search: true, collections: [], workflows: [],
       fromText: (name + " " + str(creator.name) + " " + str(creator.email_address)).toLowerCase(),
+      fromAddress: str(creator.email_address).toLowerCase().trim(),
       toText: people(p.addressed_contacts),
+      toAddresses: addresses(p.addressed_contacts),
       labelNames: (Array.isArray(p.folders) ? p.folders : []).map(function(f) { return str(f && f.name).toLowerCase() })
     })
   }
   return out
 }
 
+// When the collection holds more than was read: a note saying the results are from the
+// newest part of it ("" when it was read whole).
+function collectionShortfall(stdout) {
+  var data = jsonData(stdout)
+  if (!data || !Array.isArray(data.postings)) return ""
+  var read = Math.min(data.postings.length, collectionReadLimit)
+  var total = Number(data.total_count)
+  if (!isFinite(total) || total <= read) return ""
+  return "Searched the newest " + read + " of " + total + " threads in this collection"
+}
+
 // A collection's rows narrowed by the rest of the query: every word (or "phrase") in the
-// subject or preview; from: / to: in a sender's or recipient's name or address ("me":
-// any of me); label: one of its labels. Newest first.
+// subject or preview; from: / to: in a sender's or recipient's name or address ("me": one
+// of your addresses exactly); label: one of its labels. Newest first, at most resultLimit.
 function filterCollection(rows, query, me) {
   var q = query || {}
   var mine = (Array.isArray(me) ? me : []).map(function(a) { return str(a).toLowerCase() })
@@ -122,16 +143,17 @@ function filterCollection(rows, query, me) {
     var term = str(m[1] !== undefined ? m[1] : m[2]).toLowerCase().trim()
     if (term !== "") terms.push(term)
   }
-  var person = function(value, texts) {
+  var person = function(value, texts, exact) {
     if (str(value) === "") return true
-    var wanted = isMe(value) ? mine : [str(value).toLowerCase()]
-    return texts.some(function(text) { return wanted.some(function(w) { return w !== "" && text.indexOf(w) >= 0 }) })
+    if (isMe(value)) return exact.some(function(address) { return mine.indexOf(address) >= 0 })
+    var wanted = str(value).toLowerCase()
+    return texts.some(function(text) { return text.indexOf(wanted) >= 0 })
   }
   var out = (rows || []).filter(function(row) {
     var body = (row.title + " " + row.excerpt).toLowerCase()
     if (!terms.every(function(t) { return body.indexOf(t) >= 0 })) return false
-    if (!person(q.from, [row.fromText || ""])) return false
-    if (!person(q.to, row.toText || [])) return false
+    if (!person(q.from, [row.fromText || ""], row.fromAddress ? [row.fromAddress] : [])) return false
+    if (!person(q.to, row.toText || [], row.toAddresses || [])) return false
     if (str(q.label) !== "" && (row.labelNames || []).indexOf(str(q.label).toLowerCase()) < 0) return false
     return true
   })
@@ -298,6 +320,8 @@ if (typeof module !== "undefined") {
     parseCollection: parseCollection,
     filterCollection: filterCollection,
     collectionHasNote: collectionHasNote,
+    collectionShortfall: collectionShortfall,
+    collectionReadLimit: collectionReadLimit,
     isEmpty: isEmpty,
     needsMe: needsMe,
     myAddresses: myAddresses,

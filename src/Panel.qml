@@ -364,7 +364,7 @@ Panel {
     if (stateFilter === "trail") return service.trailNotifications === null ? "Reading the Paper Trail…" : "Nothing in the Paper Trail."
     if (stateFilter === "screener") return service.screenerItems === null ? "Reading the Screener…" : "Nobody waiting in the Screener."
     if (stateFilter === "search") return service.searching ? "Searching…"
-      : service.searchItems === null ? "Type to search. from: and to: take a name, an address or me; has: pdf, image, invite…"
+      : service.searchItems === null ? "Type to search. from: and to: take a name, an address or me; has: pdf, image, invite…; label: and collection: a name."
       : "Nothing found."
     if (service.notifications.length === 0 || stateFilter === "unread") return "You're all caught up."
     return "No previously seen email."
@@ -1468,6 +1468,7 @@ Panel {
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.body
+              wrapMode: Text.Wrap
               horizontalAlignment: Text.AlignHCenter
               topPadding: Style.space(16)
               bottomPadding: Style.space(18)

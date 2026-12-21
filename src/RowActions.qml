@@ -166,6 +166,11 @@ Item {
           else if (!isUndo) clearUndo()
           service.settleAfterAction(false)
         } else {
+          // Shown as done before HEY answered: put the row back as it was. The Imbox and the
+          // kept boxes come back with failAction's refresh; The Feed and Paper Trail are
+          // read again here.
+          if (!isUndo && plan.unread !== undefined) service.setRowUnread(item.id, item.unread === true)
+          if (!isUndo && (plan.drop || plan.unread !== undefined)) service.readGlance(0)
           service.failAction(errorText(stdout, stderr, "HEY could not do that"))
           if (!isUndo) clearUndo()
         }
@@ -175,8 +180,11 @@ Item {
     return true
   }
 
-  // Yes to "always send their email there?": HEY's contact setting, undoable like a move.
+  // Yes to "always send their email there?": HEY's contact setting, which has no undo here.
+  // The move's undo goes at once, so Z cannot take the thread back while the sender's
+  // future email goes on to the new box.
   function runDelivery(offer) {
+    clearUndo()
     return runPlan(RowMenu.deliveryPlan(offer), { id: "", accountId: offer ? offer.accountId : "" })
   }
 

@@ -1343,7 +1343,7 @@ Panel {
 
               Button {
                 text: "Yes"
-                tooltipText: "Their future email goes there too (Z undoes it)"
+                tooltipText: "Their future email goes there too. HEY's setting: change it back in HEY, not with Z"
                 foreground: root.foreground
                 background: "transparent"
                 accent: Commons.Color.accent

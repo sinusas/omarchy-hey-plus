@@ -772,15 +772,14 @@ function deliveryOffer(item, tab, to) {
     accountId: str(item.accountId), to: target, from: from, toLabel: target === "imbox" ? "the Imbox" : boxLabels[str(to)] }
 }
 
-// Yes to that offer: HEY's per-contact setting, undone by setting it back to the box the
-// email came from (HEY cannot say what it was; that is the best guess).
+// Yes to that offer: HEY's per-contact setting. No undo: HEY cannot say what the setting
+// was (the box the email sat in is no proof), and The Feed ends a bundle for good.
 function deliveryPlan(offer) {
   if (!offer || !offer.contactId || !offer.to) return null
   var who = offer.address || offer.name || "them"
   return { running: "Sending email from " + who + " to " + offer.toLabel + "…",
-    done: "Email from " + who + " now goes to " + offer.toLabel,
-    commands: [hey(["contact", "deliver", offer.contactId, "--to=" + offer.to])],
-    undo: { done: "Their email goes where it did", commands: [hey(["contact", "deliver", offer.contactId, "--to=" + offer.from])] } }
+    done: "Email from " + who + " now goes to " + offer.toLabel + " (change it back in HEY)",
+    commands: [hey(["contact", "deliver", offer.contactId, "--to=" + offer.to])] }
 }
 
 // A settings chip clicked: the workflows, collections or labels left out of the menu after

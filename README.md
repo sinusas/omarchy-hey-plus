@@ -128,7 +128,9 @@ label or workflow left out, one made later starts left out too.
 
 Moving an email to The Feed or Paper Trail (or from them back to the Imbox) moves only that thread.
 A bar under the tabs then asks **Always send email from *address* there?** **Yes** sets HEY's
-per-contact delivery (`hey contact deliver`; **Z** undoes it), **No** or 30 seconds leaves it.
+per-contact delivery (`hey contact deliver`), **No** or 30 seconds leaves it. Yes can't be undone
+from the panel (HEY doesn't say what the setting was, and The Feed ends a bundle): change it back in
+HEY. It also retires the move's undo, so **Z** won't bring the thread back afterwards.
 Opened from the list, the menu sits at the bottom of the panel with that email
 in view above, and the three most-used actions for that tab are big buttons at its top, such as
 Reply, Forward and Mark seen in New. **×** at its top right (or Esc) closes it.

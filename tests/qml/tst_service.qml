@@ -1334,4 +1334,32 @@ TestCase {
     compare(service._myAddresses, null)
     compare(service._myAddressesAt, 0)
   }
+
+  function test_yes_to_always_send_there_retires_the_moves_undo_at_once() {
+    settle()
+    service.notifications = [{ id: "7", topicId: "70", accountId: "", unread: true, creator: "News",
+      creatorId: "42", creatorAddress: "news@example.com", creatorKind: "Person" }]
+    service.actions.run({ kind: "move", to: "feedbox" }, service.notifications[0], "unread")
+    findHeyCommand(["move"]).complete(0, '{"ok":true,"data":{}}', "")
+    verify(service.actions.canUndo)
+    compare(service.deliveryOffer.to, "feed")
+    service.answerDelivery(true)
+    // Z before HEY has answered the delivery: nothing to undo, the thread stays.
+    compare(service.actions.canUndo, false)
+    service.actions.undoLast()
+    verify(findHeyCommand(["move"]) === null)
+    findHeyCommand(["contact", "deliver"]).complete(0, '{"ok":true,"data":null}', "")
+    compare(service.actions.canUndo, false)
+  }
+
+  function test_a_failed_seen_from_the_menu_puts_a_feed_row_back_to_unseen() {
+    settle()
+    service.feedNotifications = [{ id: "5", topicId: "50", accountId: "", unread: true }]
+    service.actions.run({ kind: "seen" }, service.feedNotifications[0], "feed")
+    compare(service.feedNotifications[0].unread, false)
+    findHeyCommand(["seen", "5"]).complete(1, "", '{"ok":false,"error":"Rate limited"}')
+    compare(service.feedNotifications[0].unread, true)
+    // The Feed is read again, so a row a failed move took out comes back too.
+    verify(findHeyCommand(["box", "view", "feedbox"]) !== null)
+  }
 }

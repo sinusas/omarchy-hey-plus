@@ -484,9 +484,10 @@ test("a move to The Feed or Paper Trail offers to send the sender's email there 
   assert.deepEqual(plan.deliveryOffer, { contactId: "42", address: "news@example.com", name: from.creator,
     accountId: "a1", to: "feed", from: "imbox", toLabel: "The Feed" })
   const yes = RowMenu.deliveryPlan(plan.deliveryOffer)
-  assert.equal(yes.done, "Email from news@example.com now goes to The Feed")
+  assert.equal(yes.done, "Email from news@example.com now goes to The Feed (change it back in HEY)")
   assert.deepEqual(yes.commands[0].slice(-4), ["contact", "deliver", "42", "--to=feed"])
-  assert.deepEqual(yes.undo.commands[0].slice(-4), ["contact", "deliver", "42", "--to=imbox"])
+  // No undo: HEY can't say what the setting was.
+  assert.equal(yes.undo, undefined)
   // Back to the Imbox from Paper Trail: offered too; Set Aside is the Imbox's; not your own.
   assert.equal(RowMenu.deliveryOffer(from, "trail", "imbox").to, "imbox")
   assert.equal(RowMenu.deliveryOffer(from, "unread", "asidebox"), null)

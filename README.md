@@ -17,18 +17,20 @@ of that and adds:
 - **Reading in the panel.** Click an email to read the whole thread right there. Reading it does
   not mark it seen. Quoted history is folded away, and remote images are never loaded.
 - **Reply, forward and file from the panel.** A right-click menu covers what HEY itself offers:
-  Set Aside, Reply Later, Bubble Up (with a date picker), Move to, workflows, collections, share
-  links, rename, notes, Ignore, Spam and Trash. Most actions can be undone for 10 seconds.
+  Set Aside, Reply Later, Bubble Up (with a date picker), Move to, labels, collections, workflows,
+  share links, rename, notes, Ignore, Spam and Trash. Most actions can be undone for 10 seconds.
+  After a move to The Feed or Paper Trail, it offers to send that sender's future email there too.
 - **More boxes.** Tabs for Set Aside, Reply Later, Bubble Up, The Feed and Paper Trail, besides
   New and Previously seen. Each tab shows its count.
 - **The Screener.** See who's waiting, read what they sent, and screen them in (to the Imbox, The
   Feed or Paper Trail) or out, without opening HEY.
 - **Search.** Type and pause to search all your mail. Use `from:` and `to:` with a name, an
-  address or `me`, and `has:` for attachments.
+  address or `me`, `has:` for attachments, and `label:` or `collection:`. With the box empty,
+  your labels and collections show as chips to click.
 - **A live line under the header.** It rotates through facts about your mail: the latest sender,
   what's waiting in Reply Later, today's Feed, and more.
-- **Settings for all of it.** Choose which tabs to show, the bar icon, where the panel opens, the
-  search timing, and which addresses count as you.
+- **Settings for all of it.** Choose which tabs to show, what the menu offers, the bar icon, where
+  the panel opens, the search timing, and which addresses count as you.
 
 | | |
 |---|---|
@@ -119,6 +121,10 @@ in its own panel under the thread, so the email stays in view. Its **×** (or Es
 
 ### The row menu
 
+Opened from the list, the menu sits at the bottom of the panel with that email in view above, and
+the three most-used actions for that tab are big buttons at its top, such as Reply, Forward and
+Mark seen in New. **×** at its top right (or Esc) closes it.
+
 Every tab's menu has Open in; Move or mark (the other boxes, then Seen, Ignore, Spam and Trash);
 your collections; your labels (once you have some); Bubble up; your workflows; and Copy share link,
 Rename… and Add note…. Past eight collections or labels, a row shows the checked ones first and
@@ -131,9 +137,6 @@ A bar under the tabs then asks **Always send email from *address* there?** **Yes
 per-contact delivery (`hey contact deliver`), **No** or 30 seconds leaves it. Yes can't be undone
 from the panel (HEY doesn't say what the setting was, and The Feed ends a bundle): change it back in
 HEY. It also retires the move's undo, so **Z** won't bring the thread back afterwards.
-Opened from the list, the menu sits at the bottom of the panel with that email
-in view above, and the three most-used actions for that tab are big buttons at its top, such as
-Reply, Forward and Mark seen in New. **×** at its top right (or Esc) closes it.
 
 Reply and Forward open a small typing box. A reply shows who it will go to before you send it, and
 Forward suggests your contacts as you type. A sent reply or forward waits 10 seconds, so **Undo**
@@ -232,7 +235,7 @@ change.
 Notifications are off by default. When they're on, new Imbox mail shows a toast: one per burst of
 changes, replacing the last one instead of stacking. Omarchy's notification silencing
 (`Super+Ctrl+,`) mutes them like any other app. Clicking a toast opens the thread where **Open
-emails in** says.
+in HEY with** says.
 
 ## Demo mode
 
@@ -244,9 +247,9 @@ Try the panel with made-up accounts and email, without touching HEY:
 ```
 
 Run it from a checkout of this repository, with the plugin installed and enabled. Demo mode
-restarts the shell on an empty workspace with Omarchy's stock bar and this widget on its right. It runs
-the plugin against `demo/bin/hey`, a stand-in for the HEY CLI that never reads your credentials or
-contacts HEY. Press `Ctrl+C` to put your shell, bar and workspace back.
+restarts the shell on an empty workspace with Omarchy's stock bar and this widget on its right. It
+runs the plugin against `demo/bin/hey`, a stand-in for the HEY CLI that never reads your
+credentials or contacts HEY. Press `Ctrl+C` to put your shell, bar and workspace back.
 
 ## Privacy and security
 
@@ -285,8 +288,8 @@ hey [--account <id>] tui --instance omarchy [--topic <topic>] [--screener] [--re
 omarchy-notification-send --app-name HEY ...
 ```
 
-Commands for one account add `--account=<id>`; searches add `--account=all` when you have more
-than one. `contact deliver` changes a HEY setting: where that sender's future email goes (a move
+Commands for one account add `--account=<id>`; searches add `--account=all` to cover every
+linked account. `contact deliver` changes a HEY setting: where that sender's future email goes (a move
 to The Feed also ends a bundle). It runs only when you answer Yes to "Always send email from …
 there?", and the panel can't undo it.
 

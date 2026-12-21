@@ -581,7 +581,10 @@ function parseAccounts(raw) {
   var result = parseJson(raw)
   if (!result.ok) return { ok: false, error: result.error, accounts: [] }
 
-  var data = Array.isArray(result.value.data) ? result.value.data : []
+  // Not a list is a failed read, not an empty one: an empty list where there were accounts
+  // counts as someone else signed in (Service.acceptAccounts).
+  if (!Array.isArray(result.value.data)) return { ok: false, error: "The HEY CLI returned an unexpected account list", accounts: [] }
+  var data = result.value.data
   var accounts = []
   var inputCount = Math.min(data.length, maximumAccountCount + 1)
   for (var i = 0; i < inputCount && accounts.length < maximumAccountCount; i++) {

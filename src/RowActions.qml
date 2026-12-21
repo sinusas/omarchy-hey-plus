@@ -321,6 +321,12 @@ Item {
     return false
   }
 
+  // Known limits, left on purpose: these checks keep one HEY account's drafts from the
+  // next one signed in through the panel's own reads, but not every race with the CLI
+  // changing hands under the same Linux login within seconds (an account read already
+  // under way when the panel opens, a send undone after reopening, a session-owned
+  // draft, readMyAddresses' own account read). Whoever can do that is already at this
+  // desktop as this user.
   function ownedBy(send, identity) {
     return Model.sameOwner(send.owner, identity) || String(send.owner || "") === sessionOwner()
   }

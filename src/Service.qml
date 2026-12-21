@@ -263,6 +263,7 @@ Item {
     if (text.trim() === "missing") {
       installed = false
       authenticated = true
+      dropHeldSearch()
       notifications = []
       screenerCount = 0
       refreshing = false
@@ -287,6 +288,7 @@ Item {
       probeError = true
       lastError = conciseError(errorText || ("Could not check the HEY CLI: " + (result.error || "unexpected response")))
       refreshing = false
+      dropHeldSearch()
       return
     }
     authenticated = result.value.data.authenticated === true
@@ -804,7 +806,8 @@ Item {
     // for the list (onAccountsKnownChanged), read again now if no read is under way.
     if (!accountsKnown) {
       _searchHeld = String(text)
-      if (!busy) refresh()
+      // refresh() waits for anything else still running (refreshPending).
+      if (!probeProcess.running && !accountsProcess.running) refresh()
       return
     }
     if (Search.needsMe(query) && myAddressesStale()) {
@@ -838,8 +841,8 @@ Item {
   readonly property string searchScope: accountCount > 0 ? "all" : ""
   // A search typed before the account list came in, run once it has (null: none).
   property var _searchHeld: null
-  // The account list could not be read: a search waiting for it stops and says so (the
-  // next one typed asks for the list again).
+  // The account list could not be read (or the CLI check before it failed): a search
+  // waiting for it stops and says so (the next one typed asks for the list again).
   function dropHeldSearch() {
     if (_searchHeld === null) return
     _searchHeld = null

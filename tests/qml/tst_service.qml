@@ -1590,16 +1590,24 @@ TestCase {
     beginRefresh()
     findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
     compare(service.identity, "")
+    // Two replies taken back before anyone can be told apart: this sign-in's.
     service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Early" })
     service.actions.cancelSend()
-    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"11","name":"Ann"}]}', "")
-    compare(service.actions.takeReturnedSend(service.identity).text, "Early")
-    // One left at a sign-out stays where it is.
-    service.actions.run({ kind: "reply" }, replyItem("9", "90"), "unread", { text: "Unowned" })
-    service.identity = ""
+    service.actions.run({ kind: "reply" }, replyItem("8", "80"), "unread", { text: "Left" })
     service.actions.cancelSend()
+    compare(service.actions.returnedSends[1].owner, "session:" + service._session)
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"11","name":"Ann"}]}', "")
+    compare(service.identity, "11")
+    compare(service.actions.takeReturnedSend(service.identity).text, "Early")
+    findHeyProcess("box").complete(0, '{"ok":true,"data":{"postings":[]}}', "")
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    finishKeptBoxes()
+    compare(service.busy, false)
+    // The other one stays where it is after a sign-out, even for the same accounts.
     service.signedOut()
     signInAs(["11"])
+    compare(service.identity, "11")
+    compare(service.actions.returnedSends.length, 1)
     compare(service.actions.takeReturnedSend(service.identity), null)
   }
 
@@ -1632,6 +1640,50 @@ TestCase {
     compare(service.busy, false)
     service.search("lunch")
     verify(findProbeProcess().running)
+  }
+
+  function test_a_search_after_a_failed_account_read_asks_again_while_the_screener_runs() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    service.search("lunch")
+    findHeyProcess("account").complete(1, "", '{"ok":false,"error":"HEY is busy","code":"api"}')
+    compare(service.searching, false)
+    // The Screener count from that refresh is still out.
+    verify(service.busy)
+    service.search("lunch")
+    compare(service.searching, true)
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    tick()
+    verify(findProbeProcess().running, "the account list is asked for again")
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":[{"id":"1","name":"Personal"}]}', "")
+    verify(findHeyCommand(["search"]) !== null)
+  }
+
+  function test_a_failed_cli_check_stops_a_waiting_search() {
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    service.search("lunch")
+    findHeyProcess("account").complete(1, "", '{"ok":false,"error":"HEY is busy","code":"api"}')
+    findHeyProcess("screener").complete(0, '{"ok":true,"data":{"pending_count":0}}', "")
+    tick()
+    service.search("lunch")
+    verify(findProbeProcess().running)
+    findProbeProcess().complete(0, "not json", "")
+    compare(service.searching, false)
+    verify(service.searchNote !== "")
+  }
+
+  function test_a_malformed_account_list_is_a_failed_read_not_someone_else() {
+    signInAs(["11"])
+    service.feedNotifications = [{ id: "5", topicId: "50", accountId: "11", unread: false }]
+    beginRefresh()
+    findProbeProcess().complete(0, '{"ok":true,"data":{"authenticated":true}}', "")
+    findHeyProcess("account").complete(0, '{"ok":true,"data":{"accounts":[]}}', "")
+    compare(service.identity, "11")
+    compare(service.authenticated, true)
+    compare(service.feedNotifications.length, 1)
+    verify(service.lastError !== "")
   }
 
   function test_workflow_stage_reads_share_one_limit_across_accounts() {

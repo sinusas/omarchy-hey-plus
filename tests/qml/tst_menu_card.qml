@@ -150,6 +150,24 @@ TestCase {
     card.close()
   }
 
+  function test_a_filter_box_clicked_again_keeps_the_keys_while_lists_come_in() {
+    openedLabels()
+    var field = testCase.Window.activeFocusItem
+    verify(inFilterBox())
+    keyClick(Qt.Key_Escape)
+    verify(!inFilterBox())
+    // Back into the box (a click or Tab gives it focus the same way).
+    field.forceActiveFocus()
+    verify(inFilterBox())
+    keyClick(Qt.Key_Z)
+    fakeActions.lookups = ({ arrived: true })
+    wait(50)
+    keyClick(Qt.Key_X)
+    compare(card.rowFilters.label, "zx")
+    compare(fakeActions.ran.length, 0, "x went to the box, not to Trash")
+    card.close()
+  }
+
   function test_a_section_key_skips_chips_the_filter_hides() {
     card.openMenu({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread", "", "")
     card.choose({ kind: "moreChips", section: "collection" })

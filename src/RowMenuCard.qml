@@ -697,6 +697,8 @@ FocusScope {
                   if (entryItem.modelData.filter === root.focusFilter) forceActiveFocus()
                 }
                 onTextChanged: if (entryItem.modelData.filter !== undefined) root.setRowFilter(entryItem.modelData.filter, text)
+                // Back in a box left before (a click, say): it is the one being typed in.
+                onActiveFocusChanged: if (activeFocus && entryItem.modelData.filter !== undefined) root.focusFilter = entryItem.modelData.filter
                 Keys.onPressed: function(event) {
                   if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     root.leaveRowFilter(rowFilter, entryItem.index)

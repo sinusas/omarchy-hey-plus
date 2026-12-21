@@ -145,11 +145,19 @@ test("parseAccounts caps its source array and every stored field", () => {
   assert.ok(parsed.accounts.every(account => account.name.length <= Model.remoteNameCharacterLimit))
 })
 
-test("parseAccounts returns an empty list for CLI errors or missing data", () => {
+test("parseAccounts fails on CLI errors or data that is not a list", () => {
   assert.deepEqual(Model.parseAccounts('{"ok":false,"error":"nope"}'), {
     ok: false, error: "nope", accounts: []
   })
-  assert.deepEqual(Model.parseAccounts(response({ accounts: [] })).accounts, [])
+  for (const data of [{ accounts: [] }, null, "11", 11]) {
+    const parsed = Model.parseAccounts(JSON.stringify({ ok: true, data }))
+    assert.equal(parsed.ok, false, JSON.stringify(data))
+    assert.deepEqual(parsed.accounts, [])
+  }
+  assert.deepEqual(Model.parseAccounts('{"ok":true}').ok, false)
+  // An empty list, or one with only the "all" filter, is a list.
+  assert.deepEqual(Model.parseAccounts(response([])), { ok: true, error: "", accounts: [] })
+  assert.deepEqual(Model.parseAccounts(response([{ id: "all", name: "All" }])).accounts, [])
 })
 
 test("parseNotifications normalizes postings and account metadata", () => {

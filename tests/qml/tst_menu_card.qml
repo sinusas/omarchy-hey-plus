@@ -14,7 +14,8 @@ TestCase {
     id: fakeActions
     property var lookups: ({})
     function lookupsFor(account) {
-      return { loaded: true, workflows: [], collections: [],
+      return { loaded: true, workflows: [],
+        collections: Array.from({ length: 12 }, function(_, i) { return { id: String(100 + i), name: i === 11 ? "Yak" : "Trip " + (i + 1) } }),
         labels: Array.from({ length: 12 }, function(_, i) { return { id: String(i + 1), name: i === 11 ? "Zoo" : "Bird " + (i + 1) } }) }
     }
     function loadLookups() {}
@@ -98,5 +99,34 @@ TestCase {
     verify(!card.menuScrolls, "the menu fits the card it asked for")
     card.close()
     card.height = 860
+  }
+
+  function filterBoxText() {
+    var focused = testCase.Window.activeFocusItem
+    return inFilterBox() ? String(focused.placeholderText) : ""
+  }
+
+  function test_only_the_row_just_opened_takes_the_keys() {
+    openedLabels()
+    compare(filterBoxText(), "Filter labels…")
+    keyClick(Qt.Key_Escape)
+    card.choose({ kind: "moreChips", section: "collection" })
+    wait(50)
+    compare(filterBoxText(), "Filter collections…")
+    card.close()
+  }
+
+  function test_a_section_key_skips_chips_the_filter_hides() {
+    card.openMenu({ id: "1", topicId: "10", accountId: "", title: "Hi", creator: "Sam", labels: [] }, "unread", "", "")
+    card.choose({ kind: "moreChips", section: "collection" })
+    wait(50)
+    keyClick(Qt.Key_Y)
+    keyClick(Qt.Key_Escape)
+    keyClick(Qt.Key_C)
+    var row = card.entries.findIndex(function(e) { return e.filter === "collection" })
+    compare(card.cursorEntry, row)
+    compare(card.cursorChip, 11)
+    verify(card.current() !== null)
+    card.close()
   }
 }

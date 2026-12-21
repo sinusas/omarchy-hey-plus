@@ -395,8 +395,8 @@ function moveCursor(entries, entryIndex, chipIndex, dx, dy, filters) {
   return best
 }
 
-function firstStopInSection(entries, section) {
-  var stops = cursorStops(entries)
+function firstStopInSection(entries, section, filters) {
+  var stops = cursorStops(entries, filters)
   for (var i = 0; i < stops.length; i++) {
     if (section && entries[stops[i].entry].section === section) return stops[i]
   }

@@ -54,6 +54,9 @@ FocusScope {
   // filter box holds (hides chips, the menu is not rebuilt, so the box keeps the keys).
   property var openedRows: ({})
   property var rowFilters: ({})
+  // The long row just opened, whose filter box takes the keys (opening a row rebuilds the
+  // menu, and every other opened row's box is made again too).
+  property string focusFilter: ""
   readonly property var entries: mode === "menu" && item ? RowMenu.menuEntries(item, tab, lookups, menuFrom === "read", hiddenMenuItems, openedRows) : []
 
   // "open" choices: the panel closes first (Panel.openThenClose).
@@ -78,10 +81,10 @@ FocusScope {
     item = target
     tab = String(inTab || "")
     spamArmed = false
-    if (from !== "keep") { menuFrom = origin(from) === "read" ? "read" : ""; openedRows = ({}); rowFilters = ({}) }
+    if (from !== "keep") { menuFrom = origin(from) === "read" ? "read" : ""; openedRows = ({}); rowFilters = ({}); focusFilter = "" }
     mode = "menu"
     if (actions) actions.loadLookups(target.accountId)
-    var stop = RowMenu.firstStopInSection(entries, section || "")
+    var stop = RowMenu.firstStopInSection(entries, section || "", rowFilters)
     cursorEntry = stop.entry
     cursorChip = stop.chip
     menuFlick.contentY = 0
@@ -153,7 +156,7 @@ FocusScope {
     if (kind === "primary") return choose(RowMenu.primaryAction(item, tab))
     if (kind === "menu" && mode !== "menu") { openMenu(item, tab, action.section || "", mode); return }
     if (kind === "menu") {
-      var stop = RowMenu.firstStopInSection(entries, action.section || "")
+      var stop = RowMenu.firstStopInSection(entries, action.section || "", rowFilters)
       cursorEntry = stop.entry
       cursorChip = stop.chip
       scrollCursorIntoView()
@@ -164,6 +167,7 @@ FocusScope {
       var rows = {}
       for (var key in openedRows) rows[key] = openedRows[key]
       rows[String(action.section)] = true
+      focusFilter = String(action.section)
       openedRows = rows
       return
     }
@@ -685,7 +689,10 @@ FocusScope {
                 accent: root.accent
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.bodySmall
-                Component.onCompleted: if (entryItem.modelData.filter !== undefined) { text = root.rowFilters[entryItem.modelData.filter] || ""; forceActiveFocus() }
+                Component.onCompleted: if (entryItem.modelData.filter !== undefined) {
+                  text = root.rowFilters[entryItem.modelData.filter] || ""
+                  if (entryItem.modelData.filter === root.focusFilter) forceActiveFocus()
+                }
                 onTextChanged: if (entryItem.modelData.filter !== undefined) root.setRowFilter(entryItem.modelData.filter, text)
                 Keys.onPressed: function(event) {
                   if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

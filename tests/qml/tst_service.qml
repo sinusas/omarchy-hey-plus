@@ -626,7 +626,14 @@ TestCase {
     verify(item.unread)
     service.markSeen(item)
     compare(service.feedNotifications[1].unread, false)
-    verify(findHeyCommand(["seen", "1"]) !== null)
+    // A failed mark turns it unseen again and says why.
+    findHeyCommand(["seen", "1"]).complete(1, "", '{"ok":false,"error":"Rate limited"}')
+    compare(service.feedNotifications[1].unread, true)
+    verify(service.lastError.indexOf("Rate limited") >= 0)
+    service.lastError = ""
+    service.markSeen(service.feedNotifications[1])
+    findHeyCommand(["seen", "1"]).complete(0, '{"ok":true}', "")
+    compare(service.feedNotifications[1].unread, false)
     // Moved out of the Feed: the row goes.
     service.dropRow("2")
     compare(service.feedNotifications.length, 1)
@@ -705,7 +712,7 @@ TestCase {
       "omarchy-notification-send",
       "--app-name", "HEY",
       "-u", "low",
-      "--exec", "omarchy-launch-or-focus-tui --app-id=org.omarchy.hey hey tui --instance omarchy",
+      "--exec", "omarchy-launch-webapp 'https://app.hey.com'",
       "HEY\nLunch on Thursday?",
       "Are you free around noon?",
       "-i", Model.toastIcon,
@@ -788,7 +795,7 @@ TestCase {
   }
 
   function test_open_action_accepts_known_settings_only() {
-    compare(service.openAction, "tui")
+    compare(service.openAction, "app")
 
     service.settings = { openAction: "browser" }
     compare(service.openAction, "browser")
@@ -797,7 +804,7 @@ TestCase {
     compare(service.openAction, "app")
 
     service.settings = { openAction: "unexpected" }
-    compare(service.openAction, "tui")
+    compare(service.openAction, "app")
   }
 
   function test_one_open_setting_for_notifications_and_the_open_button() {
@@ -824,7 +831,7 @@ TestCase {
     compare(service.openAction, "browser")
 
     service.settings = { toastClickAction: "browser", emailClickAction: "tui" }
-    compare(service.openAction, "tui")
+    compare(service.openAction, "app")
   }
 
   function test_email_click_can_open_its_topic_in_the_tui() {

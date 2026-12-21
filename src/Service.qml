@@ -185,7 +185,8 @@ Item {
     if (choices.indexOf(button) !== -1) return button
     var toast = String(setting("toastClickAction", ""))
     var email = String(setting("emailClickAction", ""))
-    return toast === email && choices.indexOf(toast) !== -1 ? toast : "tui"
+    // The HEY app for anyone who never chose (the terminal app before 1.1.0).
+    return toast === email && choices.indexOf(toast) !== -1 ? toast : "app"
   }
 
   function setAccountFilter(value) {
@@ -821,14 +822,18 @@ Item {
   // An email outside the Imbox (the Feed, Paper Trail, the kept boxes) marked seen
   // when read or middle-clicked: shown at once, no status line. The Imbox's own go through
   // markRead (which pops a Bubbled Up one: reading leaves those alone before calling here).
-  // A failed mark shows as unseen again at the next read.
+  // A failed mark turns the row unseen again and says why.
   function markSeen(item) {
     if (!item || !item.unread) return
     for (var i = 0; i < notifications.length; i++) {
       if (String(notifications[i].id) === String(item.id)) { markRead(item); return }
     }
     setRowUnread(item.id, false)
-    rowActions.call(["hey", "seen", String(item.id)], item.accountId, function() {})
+    rowActions.call(["hey", "seen", String(item.id)], item.accountId, rowActions.stillCurrent(function(exitCode, stdout, stderr) {
+      if (exitCode === 0) return
+      root.setRowUnread(item.id, true)
+      root.failAction(rowActions.errorText(stdout, stderr, "Could not mark it seen"))
+    }))
   }
 
   function setReadOptimistically(item) {

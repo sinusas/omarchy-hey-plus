@@ -208,7 +208,7 @@ omarchy bar set io.github.sinusas.hey-plus barIcon '"wave"' --json
 | Setting | Key | Choices (default first) |
 |---|---|---|
 | Notifications | `notify` | off, on |
-| Open in HEY with | `openAction` | where a notification's click, the reader's ↗ and Open in go: HEY terminal app (`tui`), HEY app (`app`), browser (an older `openButtonAction` is read when this is unset) |
+| Open in HEY with | `openAction` | where a notification's click, the reader's ↗ and Open in go: HEY app (`app`, the default), HEY terminal app (`tui`), browser (an older `openButtonAction` is read when this is unset) |
 | Bar icon | `barIcon` | HEY logo (`hey`), `email`, `email-outline`, `inbox`, `mailbox`, `at`, `wave` |
 | Open the panel on | `openOn` | the last tab (`last`), New (`new`) |
 | Line under HEY | `factsLine` | rotating facts (`rotate`), just the new email count (`first`), just who wrote last (`latest`), none (`off`) |
